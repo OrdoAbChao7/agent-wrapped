@@ -1,0 +1,11 @@
+{
+  "title": "研究项目与实验计划",
+  "model": "gpt-4o",
+  "created_at": "2026-01-08T22:30:00+08:00",
+  "messages": [
+    {"role": "user", "content": "请帮我设计一个 Python 数据分析实验和论文结构。"},
+    {"role": "assistant", "content": "可以从数据清洗、基线、消融和误差分析开始。代码示例：print('experiment')"},
+    {"role": "user", "content": "再给一个可复现的目录结构。"},
+    {"role": "assistant", "content": "建议将数据、训练、评估和报告分别放入独立目录。"}
+  ]
+}

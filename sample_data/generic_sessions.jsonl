@@ -1,0 +1,2 @@
+{"agent":"Cursor","title":"修复 API 调试问题","model":"claude-3.5-sonnet","created_at":"2026-02-12T01:15:00+08:00","messages":[{"role":"user","content":"请定位这个 TypeScript bug"},{"role":"assistant","content":"先检查类型收窄和异步错误处理。"}]}
+{"agent":"Claude","title":"论文摘要润色","created_at":"2026-03-21T14:10:00+08:00","messages":[{"role":"user","content":"请润色这段论文摘要"},{"role":"assistant","content":"我会保留研究贡献并压缩背景。"}]}

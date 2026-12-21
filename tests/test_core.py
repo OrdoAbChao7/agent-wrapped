@@ -1,0 +1,78 @@
+from pathlib import Path
+import threading
+
+from adapters.chatgpt import ChatGPTAdapter
+from adapters.generic_json import GenericJSONAdapter
+from analysis.statistics import build_report
+from analysis.tokenizer import estimate_tokens
+from discovery.file_filter import is_sensitive, looks_like_agent_file
+from storage.database import Database
+from adapters.platforms import PlatformJSONAdapter
+
+
+def test_sensitive_paths_are_skipped():
+    assert is_sensitive(Path("C:/Users/demo/.ssh/chat.json"))
+    assert looks_like_agent_file(Path("C:/Users/demo/chat/history.json"))
+
+
+def test_generic_json_parse(tmp_path):
+    path = tmp_path / "session.json"
+    path.write_text('{"title":"Python bug","messages":[{"role":"user","content":"help"},{"role":"assistant","content":"sure"}]}', encoding="utf-8")
+    result = GenericJSONAdapter().parse(path)
+    assert result.status == "parsed"
+    assert result.conversations[0].message_count == 2
+    assert result.conversations[0].total_tokens > 0
+
+
+def test_chatgpt_mapping_parse(tmp_path):
+    path = tmp_path / "chatgpt_export.json"
+    path.write_text('{"title":"Test","mapping":{"a":{"message":{"author":{"role":"user"},"content":{"parts":["hello"]}}},"b":{"message":{"author":{"role":"assistant"},"content":{"parts":["world"]}}}}}', encoding="utf-8")
+    result = ChatGPTAdapter().parse(path)
+    assert result.conversations[0].source_agent == "ChatGPT"
+    assert result.conversations[0].user_message_count == 1
+
+
+def test_named_platform_adapter_preserves_agent(tmp_path):
+    path = tmp_path / "claude" / "history.json"
+    path.parent.mkdir()
+    path.write_text('{"messages":[{"role":"user","content":"hello"}]}', encoding="utf-8")
+    result = PlatformJSONAdapter("Claude", ("claude",)).parse(path)
+    assert result.conversations[0].source_agent == "Claude"
+
+
+def test_generic_json_uses_exact_source_tokens(tmp_path):
+    path = tmp_path / "session.json"
+    path.write_text('{"messages":[{"role":"user","content":"hello"}],"usage":{"prompt_tokens":12,"completion_tokens":8,"total_tokens":20}}', encoding="utf-8")
+    result = GenericJSONAdapter().parse(path)
+    conversation = result.conversations[0]
+    assert conversation.total_tokens == 20
+    assert conversation.token_is_exact is True
+    assert conversation.metadata["token_method"] == "source_usage"
+
+
+def test_report_has_personality_and_badges():
+    rows = [{"source_agent": "ChatGPT", "title": "Python research", "created_at": "2026-01-02T01:00:00+08:00", "updated_at": "", "total_tokens": 120, "input_text": "代码研究", "project_name": ""}]
+    report = build_report(rows)
+    assert report["conversation_count"] == 1
+    assert report["personality"]
+    assert report["achievements"]
+
+
+def test_tokenizer_is_local_and_deterministic():
+    assert estimate_tokens("hello world") == estimate_tokens("hello world")
+    assert estimate_tokens("你好世界") > 0
+
+
+def test_database_can_write_from_scan_worker(tmp_path):
+    database = Database(tmp_path / "agent_wrapped.db")
+    session_path = tmp_path / "session.json"
+    session_path.write_text(
+        '{"title":"Thread test","messages":[{"role":"user","content":"hello"}]}',
+        encoding="utf-8",
+    )
+    conversation = GenericJSONAdapter().parse(session_path).conversations
+    worker = threading.Thread(target=lambda: database.upsert(conversation))
+    worker.start()
+    worker.join()
+    assert len(database.all_conversations()) == 1
+    database.close()
