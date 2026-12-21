@@ -1,3 +1,5 @@
-"""Page names are kept here so future UI plugins can add screens without changing data modules."""
+"""Core page identifiers for the local multi-Agent usage analyzer."""
 
-PAGE_NAMES = ("home", "discovery", "progress", "overview", "agents", "timeline", "topics", "personality", "share", "settings")
+PAGE_NAMES = ("overview", "agents", "sessions", "settings")
+
+LEGACY_PAGE_NAMES = ("home", "discovery", "progress", "timeline", "topics", "personality", "share")

@@ -1,0 +1,27 @@
+{
+  "version": 3,
+  "sessionId": "copilot-sess-json-001",
+  "creationDate": 1773223200000,
+  "lastMessageDate": 1773223260000,
+  "responderUsername": "GitHub Copilot",
+  "initialLocation": "panel",
+  "customTitle": "Add incremental hash check",
+  "requests": [
+    {
+      "requestId": "req-1",
+      "responseId": "resp-1",
+      "timestamp": 1773223210000,
+      "modelId": "copilot/gpt-4.1",
+      "message": {"text": "How do I compute streaming SHA-256 in Python?"},
+      "response": [
+        {"kind": "toolInvocationSerialized", "toolName": "read_file", "toolCallId": "tc-1", "invocationMessage": {"value": "Reading database.py"}, "pastTenseMessage": {"value": "Read database.py"}, "isComplete": true},
+        {"value": "Use hashlib.sha256() and read 64KB chunks in a loop."}
+      ],
+      "result": {
+        "metadata": {
+          "usage": {"promptTokens": 64, "outputTokens": 36, "totalTokens": 100}
+        }
+      }
+    }
+  ]
+}

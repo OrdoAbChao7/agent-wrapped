@@ -2,4 +2,13 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 agent_wrapped.db
+agent_wrapped.db-wal
+agent_wrapped.db-shm
 agent_wrapped_share.png
+artifacts/real_local_run/
+_render_density_demo.py
+artifacts/share_cards/annual_story_preview/
+artifacts/share_cards/density_revision_*/
+artifacts/share_cards/series_preview/
+artifacts/share_cards/deck_v1/
+artifacts/share_cards/agent_wrapped_share_app_*.png

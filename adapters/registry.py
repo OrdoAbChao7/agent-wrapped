@@ -1,12 +1,69 @@
 from __future__ import annotations
 
-from .base import BaseAdapter
+from pathlib import Path
+
+from .base import BaseAdapter, DetectionResult
 from .chatgpt import ChatGPTAdapter
+from .claude_code import ClaudeCodeAdapter
+from .codex_cli import CodexCLIAdapter
+from .copilot import GitHubCopilotAdapter
+from .cursor import CursorAdapter
+from .gemini_cli import GeminiCLIAdapter
 from .generic_json import GenericJSONAdapter
 from .markdown_adapter import MarkdownAdapter
+from .placeholders import PlaceholderAdapter, pending_platform_adapters
 from .sqlite_adapter import SQLiteAdapter
-from .platforms import platform_adapters
+
+
+def supported_adapters() -> list[BaseAdapter]:
+    """Only adapters backed by real, tested format parsers."""
+    return [
+        ClaudeCodeAdapter(),
+        CodexCLIAdapter(),
+        CursorAdapter(),
+        GitHubCopilotAdapter(),
+        ChatGPTAdapter(),
+    ]
+
+
+def pending_adapters() -> list[BaseAdapter]:
+    """Adapters awaiting real sample verification or format implementation."""
+    return [GeminiCLIAdapter(), *pending_platform_adapters()]
+
+
+def all_agent_adapters() -> list[BaseAdapter]:
+    return [*supported_adapters(), *pending_adapters()]
 
 
 def default_adapters() -> list[BaseAdapter]:
-    return [ChatGPTAdapter(), *platform_adapters(), GenericJSONAdapter(), MarkdownAdapter(), SQLiteAdapter()]
+    """Default production adapters used during automatic discovery and parsing.
+
+    Unknown formats are intentionally NOT misclassified by generic fallback;
+    they are recorded as unparsed (pending adaptation).
+    """
+    return [*supported_adapters(), GeminiCLIAdapter()]
+
+
+def fallback_adapters() -> list[BaseAdapter]:
+    return [GenericJSONAdapter(), MarkdownAdapter(), SQLiteAdapter()]
+
+
+def detect_adapter(
+    path: Path,
+    adapters: list[BaseAdapter] | None = None,
+    preview: bytes | None = None,
+) -> tuple[BaseAdapter | None, DetectionResult]:
+    """Select the highest-confidence matching adapter using content/structure inspection."""
+    candidates = adapters if adapters is not None else default_adapters()
+    best_adapter: BaseAdapter | None = None
+    best_result = DetectionResult(False, "Unknown", 0.0, "未知格式，已记录为待适配")
+
+    for adapter in candidates:
+        try:
+            res = adapter.detect(path, preview=preview)
+        except Exception:
+            continue
+        if res.matched and res.confidence > best_result.confidence:
+            best_adapter = adapter
+            best_result = res
+    return best_adapter, best_result

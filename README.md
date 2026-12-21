@@ -1,54 +1,70 @@
 # Agent Wrapped
 
-Agent Wrapped 是一个本地运行的 AI Agent 使用分析工具。它会发现本机常见的对话、会话和日志目录，经过用户确认后解析为统一数据，生成跨 Agent 年度报告与 9:16 分享长图。
+Agent Wrapped 是一个本地运行、隐私优先的多 Agent 使用记录分析工具。
+
+当前核心流程：
+
+`本地自动发现 Agent 数据 -> 安全只读读取日志与 SQLite -> 统一事件模型解析 -> 增量保存到 SQLite -> 基础统计与会话列表展示 -> 导出 JSON / CSV / Markdown`
+
+> 说明：现有视觉分享卡片、AI 人格和成就徽章模块保留在 `reports/share_card*.py`、`analysis/personality.py`、`analysis/achievements.py` 中，总览页和设置页已提供中文 4:5 分享卡片系列导出入口，一次生成三种风格、每种四页，并附带联系页预览。核心数据解析与增量索引仍保持纯本地运行。
 
 ## 快速开始
 
-需要 Python 3.11 或更高版本。Windows 用户可以双击 start.bat，或在终端执行：
+需要 Python 3.11 或更高版本。
 
-    python -m venv .venv
-    .venv\Scripts\python -m pip install -r requirements.txt
-    .venv\Scripts\python app.py
+Windows：
 
-macOS/Linux：
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python app.py
+```
 
-    python3 -m venv .venv
-    .venv/bin/python -m pip install -r requirements.txt
-    .venv/bin/python app.py
+macOS / Linux：
 
-程序启动后点击“开始扫描”，在发现结果页确认目录。所有解析、统计和图片导出都在本地完成。
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python app.py
+```
 
-## 支持范围
+运行测试：
 
-首版包含 ChatGPT JSON、通用 JSON/JSONL、Markdown、TXT、SQLite 的安全解析器，并为 Claude、Gemini、Cursor、Windsurf、Cline、Roo Code、GitHub Copilot、OpenCode、Kimi、豆包、通义千问和 DeepSeek 保留独立适配器入口。格式无法确认的文件会进入待适配列表，不会阻断其他文件。
+```bash
+pytest -q
+```
 
-## 隐私边界
+## 当前支持范围（以真实测试验证为准）
 
-- 不上传对话内容，不调用外部大模型 API。
-- 不读取浏览器 Cookie、密码、API Key、Token、SSH 密钥或账户凭证。
-- 不修改原始文件。扫描索引保存在本地 agent_wrapped.db。
-- 网络默认关闭。
-- 分享卡片默认只包含聚合统计，不包含正文、路径、用户名、邮箱或私人标题。
+### 已支持数据源
 
-## 目录
+1. **Claude Code** (`adapters/claude_code.py`)：流式解析 `~/.claude/projects/**/*.jsonl`，支持 `custom-title`、原生 Token 用量（含缓存读写与推理 Token）、工具调用与结果匹配、损坏 JSONL 行容错。
+2. **Codex CLI** (`adapters/codex_cli.py`)：流式解析 `~/.codex/sessions` 与 `~/.codex/archived_sessions` 下的 rollout `.jsonl`（在安装 `zstandard` 时亦支持 `.jsonl.zst`），支持 `session_meta`、`response_item`、`function_call` / `custom_tool_call`、`token_count` / `token_usage_record` 去重统计。
+3. **Cursor** (`adapters/cursor.py`)：严格只读模式 (`mode=ro`) 读取 `globalStorage/state.vscdb` (`cursorDiskKV`: `composerData`/`bubbleId`) 与 `workspaceStorage/*/state.vscdb` (`ItemTable` + `workspace.json`)，解析消息、Token 用量与 `toolFormerData` 工具调用。
+4. **GitHub Copilot** (`adapters/copilot.py`)：解析 VS Code `workspaceStorage/*/chatSessions/*.json` 与增量日志 `.jsonl`，关联 `workspace.json` 提取项目路径，提取消息与 `toolInvocationSerialized` 工具调用。
+5. **ChatGPT 官方导出** (`adapters/chatgpt.py`)：支持导入官方导出的 `conversations.json` 与 `.zip` 压缩包（内存只读解压，不落盘，支持 `mapping` 树顺序还原）。
 
-discovery 负责跨平台发现与文件过滤。adapters 负责插件式解析。storage 保存扫描索引和统一会话。analysis 负责统计、主题、人格和成就。reports 负责报告数据与 PNG 导出。ui 负责 Tkinter 界面。
+### 待适配数据源（安全跳过，不伪造解析）
 
-## 打包
+- **Gemini CLI** (`adapters/gemini_cli.py`)：待基于真实本地样本确认格式后开放解析，当前会安全记录为 `unparsed`。
+- **Windsurf / Cline / Roo Code / OpenCode / Kimi / 豆包 / 通义千问 / DeepSeek** (`adapters/placeholders.py`)：保留独立适配器入口与目录发现提示，未适配文件记录为待适配，不阻断其他文件扫描。
 
-安装 PyInstaller 后可执行：
+## 统一数据模型与增量索引
 
-    pyinstaller --noconfirm --onefile --windowed --name AgentWrapped app.py
+本地 SQLite (`agent_wrapped.db`) 保存事件级表结构：
 
-打包前请保留 sample_data 方便演示与验收。
+- `scan_state`：`source_file`, `file_size`, `mtime`, `sha256`, `adapter_name`, `parser_version`, `last_scanned_at`, `status`, `error_message`, `is_active`
+- `sessions`：`session_id`, `source_agent`, `title`, `project_name`, `project_path`, `source_file`, `created_at`, `updated_at`, `model`, `parser_version`, `parse_status`, `parse_error`
+- `messages`：`session_id`, `sequence`, `role`, `content`, `timestamp`, `model`
+- `usages`：`session_id`, `message_id`, `input_tokens`, `output_tokens`, `cached_input_tokens`, `cache_creation_tokens`, `reasoning_tokens`, `total_tokens`, `accuracy_level`
+- `tool_calls`：`session_id`, `timestamp`, `tool_name`, `input_summary`, `output_summary`, `success`
+- `conversations`：保留聚合报表兼容表
 
-## 分享卡片视觉
+增量扫描策略：未变化文件跳过解析；内容变化后原子更新；已删除文件标记为失效；中断后可继续执行且不产生重复记录。
 
-分享卡片采用 1080×1920 的 9:16 长图布局，包含 AI 生成的 Aurora、Cyber、Nebula 三套背景，并叠加本地绘制的粒子、轨道环、数据网格、发光曲线、Agent 环形图、月度趋势、主题频谱和成就徽章。图片合成完全离线完成。
+## 隐私与安全边界
 
-应用内导出会使用当前选择的主题。卡片采用 Wrapped 年度报告常见的编辑型节奏，把一个英雄数据放在首屏，再用三项关键指标、月度信号、Agent 横向条和主题标签完成信息收束。需要一次生成三套主题时，可以调用：
-
-    from reports.batch_share_cards import export_all_themes
-    export_all_themes(report, "artifacts/share_cards")
-
-背景素材位于 `assets/`。即使素材被移除，渲染器仍会回退到本地程序化粒子背景。
+- 所有原始 Agent 文件与数据库均以**只读**方式访问。
+- 网络默认关闭，运行时不上传任何会话内容，不调用外部大模型 API。
+- 通过路径和文件类型过滤（不读取文件内容判断凭证），自动跳过 `.ssh`、浏览器 Cookie/缓存目录、密码管理器目录、符号链接，以及文件名/路径包含 `token`、`secret`、`credential`、`password`、`private_key` 等敏感标记的文件。
+- 默认只扫描已确认的 Agent 数据目录，不扫描整个用户主目录，并在界面中展示本次扫描目录与排除目录。

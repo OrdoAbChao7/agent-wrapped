@@ -1,0 +1,3 @@
+{"kind":0,"v":{"version":3,"sessionId":"copilot-sess-jsonl-002","creationDate":1773309600000,"responderUsername":"GitHub Copilot","initialLocation":"panel","requests":[]}}
+{"kind":1,"k":["customTitle"],"v":"Debug Copilot JSONL patch"}
+{"kind":2,"k":["requests"],"v":[{"requestId":"req-a","responseId":"resp-a","timestamp":1773309610000,"modelId":"copilot/claude-sonnet-4","message":{"text":"Explain VS Code incremental chat JSONL."},"response":[{"value":"kind=0 sets root, kind=1 sets key path, kind=2 appends lists."}]}]}
