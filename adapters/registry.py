@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .antigravity import AntigravityAdapter
 from .base import BaseAdapter, DetectionResult
 from .chatgpt import ChatGPTAdapter
 from .claude_code import ClaudeCodeAdapter
@@ -11,6 +12,7 @@ from .cursor import CursorAdapter
 from .gemini_cli import GeminiCLIAdapter
 from .generic_json import GenericJSONAdapter
 from .markdown_adapter import MarkdownAdapter
+from .opencode import OpenCodeAdapter
 from .placeholders import PlaceholderAdapter, pending_platform_adapters
 from .sqlite_adapter import SQLiteAdapter
 
@@ -22,6 +24,8 @@ def supported_adapters() -> list[BaseAdapter]:
         CodexCLIAdapter(),
         CursorAdapter(),
         GitHubCopilotAdapter(),
+        OpenCodeAdapter(),
+        AntigravityAdapter(),
         ChatGPTAdapter(),
     ]
 
@@ -57,6 +61,13 @@ def detect_adapter(
     candidates = adapters if adapters is not None else default_adapters()
     best_adapter: BaseAdapter | None = None
     best_result = DetectionResult(False, "Unknown", 0.0, "未知格式，已记录为待适配")
+
+    if preview is None and path.is_file() and not path.name.lower().endswith(".zst"):
+        try:
+            with path.open("rb") as fh:
+                preview = fh.read(32768)
+        except OSError:
+            preview = b""
 
     for adapter in candidates:
         try:

@@ -297,23 +297,11 @@ def _ed_page_01(data: dict[str, Any]) -> Image.Image:
     # Hero Token Display + Print Accent Tag
     _text(draw, m, 464, "全年累计处理 TOKEN", 14, ED_MUTED, style="sans", bold=True)
     _text(draw, m, 494, _fmt(data["tokens"]), 116, ED_INK, style="display", bold=True)
-    _text(draw, m, 624, f"精确总量 {data['tokens']:,} Tokens  ·  缓存命中 {data['cache_pct']}%", 17, ED_VERMILION, style="sans", bold=True)
+    _text(draw, m, 626, f"精确总量 {data['tokens']:,} Tokens  ·  缓存命中 {data['cache_pct']}%", 17, ED_VERMILION, style="sans", bold=True)
     _text(draw, 785, 610, "图 01 — 孔版印艺年度主徽章", 12, ED_FAINT, style="sans", anchor="ma")
 
-    # Compact reading-density ribbon
-    micro = [
-        ("日均会话", f"{data['sessions_per_day']:.1f} 次", ED_VERMILION),
-        ("每次消息", f"{data['messages_per_session']:.1f} 条", ED_COBALT),
-        ("每次工具", f"{data['tools_per_session']:.1f} 次", ED_FOREST),
-    ]
-    micro_w = (W - 2 * m) / 3
-    for i, (lbl, val, col) in enumerate(micro):
-        mx = m + i * micro_w
-        _text(draw, mx, 650, lbl, 12, ED_MUTED, style="sans", bold=True)
-        _text(draw, mx, 671, val, 19, col, style="mono", bold=True)
-
     # Spacious 2x2 Editorial KPI Grid with subtle letterpress left accent bars
-    draw.line((_s(m), _s(688), _s(W - m), _s(688)), fill=(*ED_INK, 255), width=_s(2))
+    draw.line((_s(m), _s(680), _s(W - m), _s(680)), fill=(*ED_INK, 255), width=_s(2))
     grid = [
         ("总会话数", f"{data['sessions']:,}", f"覆盖 {data['agent_count']} 个本地 Agent 平台", ED_VERMILION),
         ("消息轮次", f"{data['messages']:,}", "完整记录每轮提问与生成", ED_INK),
@@ -324,14 +312,15 @@ def _ed_page_01(data: dict[str, Any]) -> Image.Image:
     for idx, (lbl, val, sub, col) in enumerate(grid):
         r, c = divmod(idx, 2)
         gx = m + c * col_w + (26 if c == 1 else 0)
-        gy = 718 + r * 176
+        gy = 710 + r * 176
         if c == 1:
             draw.line((_s(m + col_w), _s(gy - 4), _s(m + col_w), _s(gy + 132)), fill=(*ED_RULE, 255), width=_s(1))
         if r == 1 and c == 0:
             draw.line((_s(m), _s(gy - 22), _s(W - m), _s(gy - 22)), fill=(*ED_RULE, 255), width=_s(1))
         draw.rectangle((_s(gx), _s(gy + 3), _s(gx + 4), _s(gy + 19)), fill=(*col, 255))
         _text(draw, gx + 14, gy, lbl, 15, ED_MUTED, style="sans", bold=True)
-        _text(draw, gx, gy + 32, val, 58, ED_INK if idx < 2 else col, style="display", bold=True)
+        val_sz = 52 if len(val) >= 7 else 58
+        _text(draw, gx, gy + 32, val, val_sz, ED_INK if idx < 2 else col, style="display", bold=True)
         _text(draw, gx, gy + 106, sub, 14, ED_FAINT, style="sans")
 
     # Editorial 4-Chapter Story Index Strip
@@ -394,13 +383,14 @@ def _ed_page_02(data: dict[str, Any]) -> Image.Image:
         _text(draw, m + 36, y, _fit(item["agent"], 21, 200, bold=True), 21, ED_INK, style="sans", bold=True)
         _text(draw, m + 36, y + 31, f"{item['messages']:,} 条消息", 13, ED_FAINT, style="sans")
 
-        bx1, bx2 = 314, 672
+        bx1, bx2 = 314, 628
         bw = max(14, int((bx2 - bx1) * item["sessions"] / max_s))
         draw.rectangle((_s(bx1), _s(y + 10), _s(bx2), _s(y + 26)), fill=(228, 222, 212, 220))
         draw.rectangle((_s(bx1), _s(y + 10), _s(bx1 + bw), _s(y + 26)), fill=(*col, 255))
 
-        _text(draw, 790, y + 4, f"{item['sessions']:,}次 ({pct}%)", 15, ED_INK, style="sans", bold=True, anchor="ra")
-        _text(draw, 905, y + 4, f"{item['tools']:,} 工具", 14, ED_MUTED, style="sans", anchor="ra")
+        tools_str = _fmt(item["tools"]) if item["tools"] >= 10_000 else f"{item['tools']:,}"
+        _text(draw, 778, y + 4, f"{item['sessions']:,}次 ({pct}%)", 15, ED_INK, style="sans", bold=True, anchor="ra")
+        _text(draw, 902, y + 4, f"{tools_str} 工具", 14, ED_MUTED, style="sans", anchor="ra")
         _text(draw, W - m, y + 5, _fmt(item["tokens"]), 16, col, style="mono", bold=True, anchor="ra")
         if i < len(agents[:5]) - 1:
             draw.line((_s(m), _s(y + 60), _s(W - m), _s(y + 60)), fill=(220, 214, 204, 220), width=_s(1))
@@ -546,19 +536,9 @@ def _ed_page_04(data: dict[str, Any]) -> Image.Image:
     _text(draw, m, 144, "NO. 04  //  年度工作签", 14, ED_VERMILION, style="sans", bold=True)
     _text(draw, m, 184, _fit(data["personality"], 54, 520, style="serif", bold=True), 54, ED_INK, style="serif", bold=True)
     _text(draw, m, 272, _fit(data["headline"], 17, 520, style="sans"), 17, ED_MUTED, style="sans")
-    draw.rectangle((_s(m), _s(328), _s(m + 228), _s(368)), fill=(*ED_INK, 255))
-    _text(draw, m + 114, 348, f"FY {data['year']}  ·  LOCAL ARCHIVE", 13, ED_PAPER, style="mono", bold=True, anchor="mm")
-    _text(draw, m, 402, "图 04 — 孔版印艺罗盘与棱镜封底章", 12, ED_FAINT, style="sans")
-
-    close_micro = [
-        ("全年节奏", f"{data['monthly_total']:,} 月度会话", ED_VERMILION),
-        ("高峰月份", f"{data['peak_month']:02d} 月", ED_COBALT),
-        ("协作效率", f"{data['tools_per_session']:.1f} 工具/次", ED_FOREST),
-    ]
-    for i, (lbl, val, col) in enumerate(close_micro):
-        cx = m + i * 300
-        _text(draw, cx, 448, lbl, 12, ED_MUTED, style="sans", bold=True)
-        _text(draw, cx, 470, val, 18, col, style="mono", bold=True)
+    draw.rectangle((_s(m), _s(338), _s(m + 228), _s(378)), fill=(*ED_INK, 255))
+    _text(draw, m + 114, 358, f"FY {data['year']}  ·  LOCAL ARCHIVE", 13, ED_PAPER, style="mono", bold=True, anchor="mm")
+    _text(draw, m, 418, "图 04 — 孔版印艺罗盘与棱镜封底章", 12, ED_FAINT, style="sans")
 
     # 3 Annual Milestones with Editorial Numbering
     draw.line((_s(m), _s(524), _s(W - m), _s(524)), fill=(*ED_INK, 255), width=_s(2))
@@ -712,12 +692,6 @@ def _rc_page_01(data: dict[str, Any]) -> Image.Image:
     _text(draw, mid, 542, f"精确记录：{data['tokens']:,} Tokens  ·  缓存命中 {data['cache_pct']}%", 15, RC_RED, style="sans", bold=True, anchor="ma")
     _rc_dashed(draw, 588, "=")
 
-    _text(draw, pad_l, 606, "日均会话", 12, RC_FAINT, style="sans", bold=True)
-    _text(draw, pad_l + 122, 603, f"{data['sessions_per_day']:.1f} 次", 17, RC_BLUE, style="mono", bold=True)
-    _text(draw, mid - 20, 606, "每次消息", 12, RC_FAINT, style="sans", bold=True, anchor="ma")
-    _text(draw, mid + 92, 603, f"{data['messages_per_session']:.1f} 条", 17, RC_INK, style="mono", bold=True, anchor="ma")
-    _text(draw, pad_r, 606, f"峰值月份 {data['peak_month']:02d}月", 12, RC_RED, style="sans", bold=True, anchor="ra")
-
     rows = [
         ("01  总会话数", f"{data['sessions']:,} 次", f"覆盖 {data['agent_count']} 个 Agent 平台"),
         ("02  消息轮次", f"{data['messages']:,} 条", "完整收录用户提问与回复"),
@@ -725,12 +699,12 @@ def _rc_page_01(data: dict[str, Any]) -> Image.Image:
         ("04  活跃天数", f"{data['active_days']:,} 天", f"最长连击 {data['longest_streak'] or data['active_days']} 天"),
         ("05  主力搭档", data["top_agent"], f"最忙日期 {data['busiest_date'] or '—'}"),
     ]
-    y = 650
+    y = 626
     for lbl, val, note in rows:
         _text(draw, pad_l, y, lbl, 19, RC_INK, style="sans", bold=True)
         _text(draw, pad_r, y - 2, val, 22, RC_INK, style="mono", bold=True, anchor="ra")
         _text(draw, pad_l + 42, y + 30, note, 13, RC_FAINT, style="sans")
-        y += 96
+        y += 98
         if y < 1090:
             draw.line((_s(pad_l), _s(y - 22), _s(pad_r), _s(y - 22)), fill=(230, 225, 215, 255), width=_s(1))
 
@@ -752,8 +726,8 @@ def _rc_page_02(data: dict[str, Any]) -> Image.Image:
     _rc_dashed(draw, 230, "=")
 
     _text(draw, pad_l, 258, "次数    AGENT 平台", 14, RC_MUTED, style="sans", bold=True)
-    _text(draw, pad_r - 236, 258, "消息", 14, RC_MUTED, style="sans", bold=True, anchor="ra")
-    _text(draw, pad_r - 122, 258, "工具", 14, RC_MUTED, style="sans", bold=True, anchor="ra")
+    _text(draw, pad_r - 246, 258, "消息", 14, RC_MUTED, style="sans", bold=True, anchor="ra")
+    _text(draw, pad_r - 134, 258, "工具", 14, RC_MUTED, style="sans", bold=True, anchor="ra")
     _text(draw, pad_r, 258, "TOKEN", 14, RC_MUTED, style="mono", bold=True, anchor="ra")
     _rc_dashed(draw, 288, "-")
 
@@ -762,11 +736,13 @@ def _rc_page_02(data: dict[str, Any]) -> Image.Image:
     max_s = max((a["sessions"] for a in agents), default=1) or 1
     y = 320
     for i, item in enumerate(agents[:5]):
-        qty = f"{item['sessions']:03d}x"
+        qty = f"{item['sessions']}x" if item["sessions"] >= 1000 else f"{item['sessions']:03d}x"
         pct = int(round(100 * item["sessions"] / tot_s))
-        _text(draw, pad_l, y, f"{qty}  {_fit(item['agent'], 20, 290, style='mono', bold=True)}", 20, RC_INK, style="mono", bold=True)
-        _text(draw, pad_r - 236, y + 2, f"{item['messages']:,}", 16, RC_MUTED, style="mono", anchor="ra")
-        _text(draw, pad_r - 122, y + 2, f"{item['tools']:,}", 16, RC_MUTED, style="mono", anchor="ra")
+        msg_s = _fmt(item["messages"]) if item["messages"] >= 10_000 else f"{item['messages']:,}"
+        tool_s = _fmt(item["tools"]) if item["tools"] >= 10_000 else f"{item['tools']:,}"
+        _text(draw, pad_l, y, f"{qty}  {_fit(item['agent'], 19, 250, style='mono', bold=True)}", 19, RC_INK, style="mono", bold=True)
+        _text(draw, pad_r - 246, y + 2, msg_s, 16, RC_MUTED, style="mono", anchor="ra")
+        _text(draw, pad_r - 134, y + 2, tool_s, 16, RC_MUTED, style="mono", anchor="ra")
         _text(draw, pad_r, y, _fmt(item["tokens"]), 20, RC_RED if i == 0 else RC_INK, style="mono", bold=True, anchor="ra")
 
         bx1, bx2 = pad_l + 68, pad_r - 120
@@ -907,14 +883,8 @@ def _rc_page_04(data: dict[str, Any]) -> Image.Image:
     _text(draw, pad_l, 796, "云端上传字节数", 15, RC_MUTED, style="sans")
     _text(draw, pad_r, 796, "0 B", 18, RC_RED, style="mono", bold=True, anchor="ra")
 
-    _rc_stamp_rect(canvas, mid - 126, 858, "纯本地解析", "0 字节云端上传", RC_RED, angle=7)
+    _rc_stamp_rect(canvas, mid - 126, 868, "纯本地解析", "0 字节云端上传", RC_RED, angle=7)
     draw = ImageDraw.Draw(canvas, "RGBA")
-
-    _text(draw, pad_l, 956, "日均会话", 12, RC_FAINT, style="sans", bold=True)
-    _text(draw, pad_l + 118, 953, f"{data['sessions_per_day']:.1f}", 17, RC_BLUE, style="mono", bold=True)
-    _text(draw, mid - 16, 956, "每次消息", 12, RC_FAINT, style="sans", bold=True, anchor="ma")
-    _text(draw, mid + 86, 953, f"{data['messages_per_session']:.1f}", 17, RC_INK, style="mono", bold=True, anchor="ma")
-    _text(draw, pad_r, 956, f"{data['tools_per_session']:.1f} 工具/次", 12, RC_RED, style="sans", bold=True, anchor="ra")
 
     tear_y = 1020
     _text(draw, pad_l, tear_y - 2, "沿线裁切", 11, RC_FAINT, style="sans", bold=True)
@@ -1003,8 +973,8 @@ def _bt_page_01(data: dict[str, Any]) -> Image.Image:
     m = 52
     gap = 20
 
-    base._rounded_card_with_shadow(canvas, (m, 102, W - m, 646), 32, BT_CARD_SOLID, BT_BORDER, shadow_alpha=18, shadow_offset=10, shadow_blur=24)
-    _paste_asset(canvas, "motif_bento_ceramic.jpg", W - m - 420, 148, 386, 386, multiply=False)
+    base._rounded_card_with_shadow(canvas, (m, 102, W - m, 626), 32, BT_CARD_SOLID, BT_BORDER, shadow_alpha=18, shadow_offset=10, shadow_blur=24)
+    _paste_asset(canvas, "motif_bento_ceramic.jpg", W - m - 420, 138, 386, 386, multiply=False)
     draw = ImageDraw.Draw(canvas, "RGBA")
 
     draw.rounded_rectangle((_s(m + 38), _s(144), _s(m + 196), _s(178)), radius=_s(17), fill=(239, 246, 255, 255))
@@ -1017,23 +987,13 @@ def _bt_page_01(data: dict[str, Any]) -> Image.Image:
     _text(draw, m + 40, 396, "TOKENS", 18, BT_BLUE, style="mono", bold=True)
 
     draw.line((_s(m + 38), _s(452), _s(m + 470), _s(452)), fill=(241, 245, 249, 255), width=_s(2))
-    _text(draw, m + 38, 480, f"主力搭档：{data['top_agent']}", 24, BT_INK, style="sans", bold=True)
-    _text(draw, m + 38, 524, f"累计活跃 {data['active_days']} 天 · 峰值日期 {data['busiest_date'] or '—'}", 16, BT_MUTED, style="sans")
+    _text(draw, m + 38, 478, f"主力搭档：{data['top_agent']}", 24, BT_INK, style="sans", bold=True)
+    _text(draw, m + 38, 522, f"累计活跃 {data['active_days']} 天 · 峰值日期 {data['busiest_date'] or '—'}", 16, BT_MUTED, style="sans")
     _text(draw, m + 38, 566, "本地离线只读解析 · 零云端上传", 14, BT_EMERALD, style="sans", bold=True)
-
-    micro = [
-        ("日均会话", f"{data['sessions_per_day']:.1f}", BT_BLUE),
-        ("每次消息", f"{data['messages_per_session']:.1f}", BT_INDIGO),
-        ("每次工具", f"{data['tools_per_session']:.1f}", BT_CORAL),
-    ]
-    for i, (lbl, val, col) in enumerate(micro):
-        mx = m + 38 + i * 142
-        _text(draw, mx, 596, lbl, 11, BT_FAINT, style="sans", bold=True)
-        _text(draw, mx, 614, val, 18, col, style="mono", bold=True)
 
     # Spacious 2x2 KPI Bento Grid with Apple-style corner vector icon badges
     tw = (W - 2 * m - gap) / 2
-    th = 276
+    th = 286
     tiles = [
         ("会话总数", f"{data['sessions']:,}", f"跨 {data['agent_count']} 个平台统一归档", BT_BLUE, (239, 246, 255, 255), "sessions"),
         ("消息轮次", f"{data['messages']:,}", "完整记录每轮提问与生成", BT_EMERALD, (236, 253, 245, 255), "messages"),
@@ -1043,18 +1003,19 @@ def _bt_page_01(data: dict[str, Any]) -> Image.Image:
     for i, (cn, val, desc, col, pill_bg, icon_k) in enumerate(tiles):
         r, c = divmod(i, 2)
         x1 = m + c * (tw + gap)
-        y1 = 670 + r * (th + gap)
+        y1 = 650 + r * (th + gap)
         base._rounded_card_with_shadow(canvas, (x1, y1, x1 + tw, y1 + th), 28, BT_CARD, BT_BORDER, shadow_alpha=15, shadow_offset=7, shadow_blur=18)
         draw = ImageDraw.Draw(canvas, "RGBA")
         draw.rounded_rectangle((_s(x1 + 30), _s(y1 + 30), _s(x1 + 128), _s(y1 + 62)), radius=_s(16), fill=pill_bg)
         _text(draw, x1 + 79, y1 + 46, cn, 14, col, style="sans", bold=True, anchor="mm")
         _bt_draw_mini_icon(draw, icon_k, x1 + tw - 52, y1 + 52, col, pill_bg)
-        _text(draw, x1 + 30, y1 + 94, val, 68, BT_INK, style="display", bold=True)
+        val_sz = 58 if len(val) >= 7 else 68
+        _text(draw, x1 + 30, y1 + 98, val, val_sz, BT_INK, style="display", bold=True)
         ratio = [data['sessions'] / max(1, data['monthly_total']), data['messages'] / max(1, data['sessions'] * 20), data['tool_calls'] / max(1, data['sessions'] * 4), data['longest_streak'] / max(1, data['active_days'])][i]
         ratio = max(0.08, min(1.0, ratio))
-        draw.rounded_rectangle((_s(x1 + 30), _s(y1 + 182), _s(x1 + tw - 30), _s(y1 + 190)), radius=_s(4), fill=(241, 245, 249, 255))
-        draw.rounded_rectangle((_s(x1 + 30), _s(y1 + 182), _s(x1 + 30 + (tw - 60) * ratio), _s(y1 + 190)), radius=_s(4), fill=(*col, 210))
-        _text(draw, x1 + 30, y1 + 202, desc, 14, BT_MUTED, style="sans")
+        draw.rounded_rectangle((_s(x1 + 30), _s(y1 + 188), _s(x1 + tw - 30), _s(y1 + 196)), radius=_s(4), fill=(241, 245, 249, 255))
+        draw.rounded_rectangle((_s(x1 + 30), _s(y1 + 188), _s(x1 + 30 + (tw - 60) * ratio), _s(y1 + 196)), radius=_s(4), fill=(*col, 210))
+        _text(draw, x1 + 30, y1 + 212, desc, 14, BT_MUTED, style="sans")
 
     _bt_footer(draw, 1, "右滑查看 02 阵营与工具 →")
     return canvas
@@ -1252,13 +1213,7 @@ def _bt_page_04(data: dict[str, Any]) -> Image.Image:
         _text(draw, cx + cw / 2, 394, label, 15, fg_c, style="sans", bold=True, anchor="mm")
         cx += cw + 12
 
-    _text(draw, m + 38, 456, "所有原始日志严格只读，零数据离开你的电脑。", 15, BT_EMERALD, style="sans", bold=True)
-    _text(draw, m + 38, 486, "日均会话", 11, BT_FAINT, style="sans", bold=True)
-    _text(draw, m + 132, 483, f"{data['sessions_per_day']:.1f}", 17, BT_BLUE, style="mono", bold=True)
-    _text(draw, m + 250, 486, "每次消息", 11, BT_FAINT, style="sans", bold=True)
-    _text(draw, m + 344, 483, f"{data['messages_per_session']:.1f}", 17, BT_INDIGO, style="mono", bold=True)
-    _text(draw, m + 462, 486, "高峰月份", 11, BT_FAINT, style="sans", bold=True)
-    _text(draw, m + 558, 483, f"{data['peak_month']:02d}月", 17, BT_CORAL, style="mono", bold=True)
+    _text(draw, m + 38, 464, "所有原始日志严格只读，零数据离开你的电脑。", 15, BT_EMERALD, style="sans", bold=True)
 
     mile_styles = [
         ("01", BT_BLUE, (239, 246, 255, 255)),

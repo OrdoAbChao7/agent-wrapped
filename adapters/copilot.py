@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Any
@@ -19,11 +20,13 @@ from .base import (
     Usage,
 )
 
+SQLITE_HEADER = b"SQLite format 3\x00"
+
 
 class GitHubCopilotAdapter(BaseAdapter):
     agent_name = "GitHub Copilot"
     adapter_name = "github_copilot"
-    parser_version = "2.0.0"
+    parser_version = "2.1.0"
     supported = True
 
     def data_dirs(self) -> list[Path]:
@@ -38,7 +41,7 @@ class GitHubCopilotAdapter(BaseAdapter):
         else:
             bases = [home / ".config" / "Code" / "User", home / ".config" / "Code - Insiders" / "User"]
 
-        dirs: list[Path] = []
+        dirs: list[Path] = [home / ".copilot"]
         for base in bases:
             dirs.append(base / "workspaceStorage")
             dirs.append(base / "globalStorage" / "emptyWindowChatSessions")
@@ -48,6 +51,12 @@ class GitHubCopilotAdapter(BaseAdapter):
         from discovery.file_filter import is_ignored_dir
 
         candidates: list[Path] = []
+        if root.name.lower() == ".copilot":
+            db_path = root / "session-store.db"
+            if db_path.exists() and db_path.is_file() and not db_path.is_symlink():
+                candidates.append(db_path)
+            return candidates
+
         for current, dirs, files in os.walk(root, followlinks=False):
             current_path = Path(current)
             if str(current_path).lower() in excluded_norm:
@@ -66,10 +75,48 @@ class GitHubCopilotAdapter(BaseAdapter):
                     candidates.append(current_path / name)
         return candidates
 
+    @staticmethod
+    def _open_readonly(path: Path) -> sqlite3.Connection:
+        uri = path.resolve().as_uri()
+        try:
+            con = sqlite3.connect(f"{uri}?mode=ro", uri=True, timeout=2.0)
+            con.execute("PRAGMA query_only = ON")
+            con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+            return con
+        except sqlite3.OperationalError:
+            con = sqlite3.connect(f"{uri}?mode=ro&immutable=1", uri=True, timeout=2.0)
+            con.execute("PRAGMA query_only = ON")
+            return con
+
     def detect(self, path: Path, preview: bytes | None = None) -> DetectionResult:
         suffix = path.suffix.lower()
+        if suffix in {".db", ".sqlite", ".sqlite3"}:
+            head = self.read_preview(path, preview, max_bytes=32)
+            if not head.startswith(SQLITE_HEADER):
+                return DetectionResult(False, self.agent_name, 0.0, "缺少 SQLite 文件头")
+            con: sqlite3.Connection | None = None
+            try:
+                con = self._open_readonly(path)
+                tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+                if {"sessions", "turns"}.issubset(tables) and (
+                    "assistant_usage_events" in tables or path.name.lower() == "session-store.db"
+                ):
+                    return DetectionResult(
+                        matched=True,
+                        agent_name=self.agent_name,
+                        confidence=0.98,
+                        reason="命中 GitHub Copilot CLI session-store.db (SQLite)",
+                        file_format="copilot_cli_sqlite",
+                    )
+            except (sqlite3.Error, OSError):
+                return DetectionResult(False, self.agent_name, 0.0, "Copilot SQLite 只读探测失败")
+            finally:
+                if con is not None:
+                    con.close()
+            return DetectionResult(False, self.agent_name, 0.0, "未匹配 Copilot CLI SQLite 表结构")
+
         if suffix not in {".json", ".jsonl"}:
-            return DetectionResult(False, self.agent_name, 0.0, "非 JSON/JSONL 文件")
+            return DetectionResult(False, self.agent_name, 0.0, "非 JSON/JSONL/SQLite 文件")
 
         raw_preview = self.read_preview(path, preview, max_bytes=16384)
         if not raw_preview:
@@ -325,7 +372,158 @@ class GitHubCopilotAdapter(BaseAdapter):
                 pass
         return events
 
+    def _parse_cli_sqlite(self, path: Path) -> AdapterResult:
+        con: sqlite3.Connection | None = None
+        try:
+            con = self._open_readonly(path)
+            con.row_factory = sqlite3.Row
+            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            sess_rows = con.execute("SELECT * FROM sessions").fetchall()
+            if not sess_rows:
+                return AdapterResult(
+                    status="unparsed",
+                    error="Copilot CLI 数据库中无会话记录",
+                    adapter_name=self.adapter_name,
+                    parser_version=self.parser_version,
+                )
+
+            turns_by_sid: dict[str, list[sqlite3.Row]] = {}
+            if "turns" in tables:
+                for row in con.execute("SELECT * FROM turns ORDER BY turn_index ASC, id ASC"):
+                    turns_by_sid.setdefault(str(row["session_id"]), []).append(row)
+
+            usages_by_sid: dict[str, list[Usage]] = {}
+            models_by_sid: dict[str, str] = {}
+            if "assistant_usage_events" in tables:
+                for row in con.execute("SELECT * FROM assistant_usage_events ORDER BY id ASC"):
+                    raw_sid = str(row["session_id"] or "")
+                    sid = f"copilot-cli:{raw_sid}"
+                    model = str(row["model"] or row["copilot_usage_model"] or "")
+                    if model:
+                        models_by_sid[sid] = model
+                    in_t = int(row["input_tokens"] or 0)
+                    out_t = int(row["output_tokens"] or 0)
+                    cache_r = int(row["cache_read_tokens"] or 0)
+                    cache_w = int(row["cache_write_tokens"] or 0)
+                    reason_t = int(row["reasoning_tokens"] or 0)
+                    # Verified on real Copilot CLI session-store.db: input_tokens includes cache_read + cache_write
+                    total_t = in_t + out_t
+                    if total_t > 0:
+                        usages_by_sid.setdefault(sid, []).append(
+                            Usage(
+                                session_id=sid,
+                                message_id=str(row["event_id"] or f"evt:{row['id']}"),
+                                input_tokens=in_t,
+                                output_tokens=out_t,
+                                cached_input_tokens=cache_r,
+                                cache_creation_tokens=cache_w,
+                                reasoning_tokens=reason_t,
+                                total_tokens=total_t,
+                                accuracy_level="exact",
+                            )
+                        )
+
+            sessions: list[Session] = []
+            all_messages: list[Message] = []
+            all_usages: list[Usage] = []
+            for srow in sess_rows:
+                raw_sid = str(srow["id"])
+                sid = f"copilot-cli:{raw_sid}"
+                s_turns = turns_by_sid.get(raw_sid, [])
+                s_usages = usages_by_sid.get(sid, [])
+                s_msgs: list[Message] = []
+                model = models_by_sid.get(sid) or "GitHub Copilot CLI"
+                for t in s_turns:
+                    ts = self.iso_from(t["timestamp"])
+                    u_txt = self.safe_text(t["user_message"]).strip()
+                    a_txt = self.safe_text(t["assistant_response"]).strip()
+                    if u_txt:
+                        s_msgs.append(
+                            Message(
+                                session_id=sid,
+                                sequence=len(s_msgs) + 1,
+                                role="user",
+                                content=u_txt,
+                                timestamp=ts,
+                                model=model,
+                                message_id=f"turn:{t['turn_index']}:u",
+                            )
+                        )
+                    if a_txt:
+                        s_msgs.append(
+                            Message(
+                                session_id=sid,
+                                sequence=len(s_msgs) + 1,
+                                role="assistant",
+                                content=a_txt,
+                                timestamp=ts,
+                                model=model,
+                                message_id=f"turn:{t['turn_index']}:a",
+                            )
+                        )
+                if not s_msgs and not s_usages:
+                    continue
+                if not s_usages and s_msgs:
+                    in_est = estimate_tokens("\n".join(m.content for m in s_msgs if m.role == "user"))
+                    out_est = estimate_tokens("\n".join(m.content for m in s_msgs if m.role != "user"))
+                    s_usages = [
+                        Usage(
+                            session_id=sid,
+                            message_id="session_estimate",
+                            input_tokens=in_est,
+                            output_tokens=out_est,
+                            total_tokens=in_est + out_est,
+                            accuracy_level="estimated",
+                        )
+                    ]
+                cwd = str(srow["cwd"] or "")
+                proj_name = self.project_name_from_path(cwd) or str(srow["repository"] or "")
+                title = self.safe_text(srow["summary"]).strip()
+                if not title:
+                    first_user = next((m.content for m in s_msgs if m.role == "user" and m.content.strip()), "")
+                    title = first_user[:100].replace("\n", " ").strip() or f"Copilot CLI {raw_sid[:8]}"
+                sessions.append(
+                    Session(
+                        source_agent=self.agent_name,
+                        session_id=sid,
+                        title=title[:200],
+                        project_name=proj_name,
+                        project_path=cwd,
+                        source_file=str(path),
+                        created_at=self.iso_from(srow["created_at"]),
+                        updated_at=self.iso_from(srow["updated_at"] or srow["created_at"]),
+                        model=model,
+                        parser_version=self.parser_version,
+                        parse_status="parsed",
+                    )
+                )
+                all_messages.extend(s_msgs)
+                all_usages.extend(s_usages)
+
+            return AdapterResult(
+                sessions=sessions,
+                messages=all_messages,
+                usages=all_usages,
+                status="parsed" if sessions else "unparsed",
+                error="" if sessions else "Copilot CLI 数据库中无有效对话",
+                adapter_name=self.adapter_name,
+                parser_version=self.parser_version,
+            )
+        except (sqlite3.Error, OSError) as exc:
+            return AdapterResult(
+                status="error",
+                error=f"GitHub Copilot CLI SQLite 只读解析失败: {exc}",
+                adapter_name=self.adapter_name,
+                parser_version=self.parser_version,
+            )
+        finally:
+            if con is not None:
+                con.close()
+
     def parse(self, path: Path) -> AdapterResult:
+        if path.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
+            return self._parse_cli_sqlite(path)
+
         warnings: list[str] = []
         malformed_lines = 0
         state: dict[str, Any] = {}

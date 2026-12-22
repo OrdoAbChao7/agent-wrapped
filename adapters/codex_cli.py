@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
@@ -32,7 +33,7 @@ CODEX_TOP_TYPES = {
 class CodexCLIAdapter(BaseAdapter):
     agent_name = "Codex CLI"
     adapter_name = "codex_cli"
-    parser_version = "2.0.0"
+    parser_version = "2.1.0"
     supported = True
 
     def data_dirs(self) -> list[Path]:
@@ -189,9 +190,13 @@ class CodexCLIAdapter(BaseAdapter):
             events.session_updates["timestamp"] = timestamp
 
         if rec_type == "session_meta":
-            sid = str(payload.get("session_id") or payload.get("id") or "")
-            if sid:
-                events.session_updates["session_id"] = sid
+            # payload.id is the unique thread/rollout ID; payload.session_id is often shared
+            # across parent + spawned subagent rollout files, so always prefer id!
+            tid = str(payload.get("id") or payload.get("session_id") or "")
+            if tid:
+                events.session_updates["session_id"] = tid
+            if payload.get("session_id"):
+                events.session_updates["parent_session_id"] = str(payload["session_id"])
             if payload.get("cwd"):
                 events.session_updates["project_path"] = str(payload["cwd"])
             if payload.get("model"):
@@ -314,7 +319,13 @@ class CodexCLIAdapter(BaseAdapter):
         )
 
     def parse(self, path: Path) -> AdapterResult:
+        # Detect continuation segment suffix `_<uuid>` in rollout filenames so resumed segments
+        # never overwrite the base rollout file (each segment carries its own delta token_usage_records).
+        seg_match = re.search(r"_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", path.name, re.I)
+        seg_suffix = f":seg:{seg_match.group(1)}" if seg_match else ""
         session_id = f"codex:{path.stem}"
+        has_primary_meta_id = False
+        parent_session_id = ""
         project_path = ""
         model = "Unknown"
         created_at = ""
@@ -349,9 +360,13 @@ class CodexCLIAdapter(BaseAdapter):
                     seq_counter += 1
                     ev = self.normalize(record, session_id=session_id, sequence=seq_counter, model=model)
 
-                    if ev.session_updates.get("session_id"):
+                    if ev.session_updates.get("session_id") and not has_primary_meta_id:
                         raw_sid = ev.session_updates["session_id"]
-                        session_id = raw_sid if raw_sid.startswith("codex:") else f"codex:{raw_sid}"
+                        base_sid = raw_sid if raw_sid.startswith("codex:") else f"codex:{raw_sid}"
+                        session_id = f"{base_sid}{seg_suffix}"
+                        has_primary_meta_id = True
+                    if ev.session_updates.get("parent_session_id") and not parent_session_id:
+                        parent_session_id = ev.session_updates["parent_session_id"]
                     if ev.session_updates.get("project_path") and not project_path:
                         project_path = ev.session_updates["project_path"]
                     if ev.session_updates.get("model"):
@@ -467,7 +482,11 @@ class CodexCLIAdapter(BaseAdapter):
             parser_version=self.parser_version,
             parse_status=status,
             parse_error=err_msg,
-            metadata={"malformed_lines": malformed_lines},
+            metadata={
+                "malformed_lines": malformed_lines,
+                "parent_session_id": parent_session_id,
+                "is_continuation_segment": bool(seg_suffix),
+            },
         )
         return AdapterResult(
             sessions=[session],

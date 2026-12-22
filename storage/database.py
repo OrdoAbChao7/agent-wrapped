@@ -31,6 +31,8 @@ class Database:
         self.con.row_factory = sqlite3.Row
         with self._lock:
             self.con.execute("PRAGMA journal_mode=WAL")
+            self.con.execute("PRAGMA synchronous=NORMAL")
+            self.con.execute("PRAGMA temp_store=MEMORY")
             self.con.execute("PRAGMA busy_timeout=5000")
             self.con.executescript(SCHEMA)
             self._migrate_existing_tables()
@@ -342,20 +344,30 @@ class Database:
 
             # Replace messages, usages, and tool_calls cleanly for this session_id
             self.con.execute("DELETE FROM messages WHERE session_id=?", (session.session_id,))
-            for idx, msg in enumerate(incoming_msgs, start=1):
-                seq = msg.sequence if msg.sequence > 0 else idx
-                self.con.execute(
+            if incoming_msgs:
+                self.con.executemany(
                     """
                     INSERT OR REPLACE INTO messages(session_id, sequence, message_id, role, content, timestamp, model)
                     VALUES(?,?,?,?,?,?,?)
                     """,
-                    (session.session_id, seq, msg.message_id, msg.role, msg.content, msg.timestamp, msg.model),
+                    [
+                        (
+                            session.session_id,
+                            msg.sequence if msg.sequence > 0 else idx,
+                            msg.message_id,
+                            msg.role,
+                            msg.content,
+                            msg.timestamp,
+                            msg.model,
+                        )
+                        for idx, msg in enumerate(incoming_msgs, start=1)
+                    ],
                 )
 
             self.con.execute("DELETE FROM usages WHERE session_id=?", (session.session_id,))
-            for idx, usage in enumerate(usages_by_sid.get(session.session_id, []), start=1):
-                mid = str(usage.message_id) if usage.message_id else f"event:{idx}"
-                self.con.execute(
+            session_usages = usages_by_sid.get(session.session_id, [])
+            if session_usages:
+                self.con.executemany(
                     """
                     INSERT OR REPLACE INTO usages(
                         session_id, message_id, input_tokens, output_tokens,
@@ -364,38 +376,44 @@ class Database:
                     )
                     VALUES(?,?,?,?,?,?,?,?,?)
                     """,
-                    (
-                        session.session_id,
-                        mid,
-                        int(usage.input_tokens or 0),
-                        int(usage.output_tokens or 0),
-                        int(usage.cached_input_tokens or 0),
-                        int(usage.cache_creation_tokens or 0),
-                        int(usage.reasoning_tokens or 0),
-                        int(usage.total_tokens or 0),
-                        usage.accuracy_level or "estimated",
-                    ),
+                    [
+                        (
+                            session.session_id,
+                            str(usage.message_id) if usage.message_id else f"event:{idx}",
+                            int(usage.input_tokens or 0),
+                            int(usage.output_tokens or 0),
+                            int(usage.cached_input_tokens or 0),
+                            int(usage.cache_creation_tokens or 0),
+                            int(usage.reasoning_tokens or 0),
+                            int(usage.total_tokens or 0),
+                            usage.accuracy_level or "estimated",
+                        )
+                        for idx, usage in enumerate(session_usages, start=1)
+                    ],
                 )
 
             self.con.execute("DELETE FROM tool_calls WHERE session_id=?", (session.session_id,))
-            for idx, tc in enumerate(tools_by_sid.get(session.session_id, []), start=1):
-                success_val = None if tc.success is None else (1 if tc.success else 0)
-                self.con.execute(
+            session_tools = tools_by_sid.get(session.session_id, [])
+            if session_tools:
+                self.con.executemany(
                     """
                     INSERT OR REPLACE INTO tool_calls(
                         session_id, sequence, timestamp, tool_name, input_summary, output_summary, success
                     )
                     VALUES(?,?,?,?,?,?,?)
                     """,
-                    (
-                        session.session_id,
-                        idx,
-                        tc.timestamp,
-                        tc.tool_name,
-                        tc.input_summary,
-                        tc.output_summary,
-                        success_val,
-                    ),
+                    [
+                        (
+                            session.session_id,
+                            idx,
+                            tc.timestamp,
+                            tc.tool_name,
+                            tc.input_summary,
+                            tc.output_summary,
+                            None if tc.success is None else (1 if tc.success else 0),
+                        )
+                        for idx, tc in enumerate(session_tools, start=1)
+                    ],
                 )
 
     def _upsert_conversations_locked(

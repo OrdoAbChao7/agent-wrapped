@@ -12,12 +12,14 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from adapters.antigravity import AntigravityAdapter
 from adapters.chatgpt import ChatGPTAdapter
 from adapters.claude_code import ClaudeCodeAdapter
 from adapters.codex_cli import CodexCLIAdapter
 from adapters.copilot import GitHubCopilotAdapter
 from adapters.cursor import CursorAdapter
 from adapters.gemini_cli import GeminiCLIAdapter
+from adapters.opencode import OpenCodeAdapter
 from adapters.registry import default_adapters, detect_adapter
 from analysis.statistics import build_analytics
 from discovery.file_filter import is_safe_scan_target, is_sensitive, is_too_broad_root, is_within_root
@@ -503,3 +505,233 @@ def test_export_share_card_series_from_local_index(tmp_path):
     assert all(Image.open(path).size == (1080, 1350) for paths in cards.values() for path in paths)
     assert (output_dir / "agent_wrapped_share_series_contact_sheet.png").exists()
     db.close()
+
+
+# ------------------------------------------------------------------
+# 6. Subagent / Continuation Segment Non-Overwrite & New Real Adapters
+# ------------------------------------------------------------------
+def test_codex_subagents_and_continuation_segments_do_not_overwrite(tmp_path):
+    parent = tmp_path / "rollout-2026-03-11-thread-a.jsonl"
+    subagent = tmp_path / "rollout-2026-03-11-thread-b.jsonl"
+    seg2 = tmp_path / "rollout-2026-03-11-thread-a_11111111-2222-3333-4444-555555555555.jsonl"
+
+    parent.write_text(
+        '{"type":"session_meta","timestamp":"2026-03-11T10:00:00Z","payload":{"id":"thread-a","session_id":"shared-parent","cwd":"C:/proj"}}\n'
+        '{"type":"response_item","timestamp":"2026-03-11T10:00:01Z","payload":{"type":"message","role":"user","content":"Parent task"}}\n'
+        '{"type":"token_usage_record","timestamp":"2026-03-11T10:00:02Z","payload":{"model":"gpt-5.4","response_id":"r1","usage":{"input_tokens":1000,"cached_input_tokens":400,"output_tokens":100,"total_tokens":1100}}}\n',
+        encoding="utf-8",
+    )
+    subagent.write_text(
+        '{"type":"session_meta","timestamp":"2026-03-11T10:01:00Z","payload":{"id":"thread-b","session_id":"shared-parent","cwd":"C:/proj"}}\n'
+        '{"type":"response_item","timestamp":"2026-03-11T10:01:01Z","payload":{"type":"message","role":"user","content":"Subagent task"}}\n'
+        '{"type":"token_usage_record","timestamp":"2026-03-11T10:01:02Z","payload":{"model":"gpt-5.4","response_id":"r2","usage":{"input_tokens":2000,"cached_input_tokens":800,"output_tokens":200,"total_tokens":2200}}}\n',
+        encoding="utf-8",
+    )
+    seg2.write_text(
+        '{"type":"session_meta","timestamp":"2026-03-11T10:05:00Z","payload":{"id":"thread-a","session_id":"shared-parent","cwd":"C:/proj"}}\n'
+        '{"type":"response_item","timestamp":"2026-03-11T10:05:01Z","payload":{"type":"message","role":"user","content":"Resumed segment"}}\n'
+        '{"type":"token_usage_record","timestamp":"2026-03-11T10:05:02Z","payload":{"model":"gpt-5.4","response_id":"r3","usage":{"input_tokens":500,"cached_input_tokens":200,"output_tokens":50,"total_tokens":550}}}\n',
+        encoding="utf-8",
+    )
+
+    db = Database(tmp_path / "codex_multi.db")
+    pipeline = ScanPipeline(db)
+    src = DiscoveredSource("Codex CLI", str(tmp_path), 3, files=[str(parent), str(subagent), str(seg2)])
+    summary = pipeline.scan_sources([src])
+    assert summary.parsed_files == 3
+    sessions = db.list_sessions()
+    assert len(sessions) == 3
+    assert {s["session_id"] for s in sessions} == {
+        "codex:thread-a",
+        "codex:thread-b",
+        "codex:thread-a:seg:11111111-2222-3333-4444-555555555555",
+    }
+    assert sum(s["total_tokens"] for s in sessions) == 1100 + 2200 + 550
+    db.close()
+
+
+def test_codex_forked_subagent_keeps_first_session_meta_id(tmp_path):
+    forked = tmp_path / "rollout-2026-12-20-child-uuid.jsonl"
+    forked.write_text(
+        '{"type":"session_meta","timestamp":"2026-12-20T23:19:21Z","payload":{"id":"child-uuid","session_id":"parent-uuid","forked_from_id":"parent-uuid","cwd":"C:/proj"}}\n'
+        '{"type":"session_meta","timestamp":"2026-12-20T23:17:41Z","payload":{"id":"parent-uuid","session_id":"parent-uuid","cwd":"C:/proj"}}\n'
+        '{"type":"response_item","timestamp":"2026-12-20T23:19:22Z","payload":{"type":"message","role":"user","content":"Review PR"}}\n'
+        '{"type":"token_usage_record","timestamp":"2026-12-20T23:19:25Z","payload":{"model":"gpt-5.4","response_id":"rf1","usage":{"input_tokens":4000,"cached_input_tokens":2000,"output_tokens":300,"total_tokens":4300}}}\n',
+        encoding="utf-8",
+    )
+    res = CodexCLIAdapter().parse(forked)
+    assert res.status == "parsed"
+    assert len(res.sessions) == 1
+    assert res.sessions[0].session_id == "codex:child-uuid"
+    assert res.sessions[0].metadata["parent_session_id"] == "parent-uuid"
+    assert sum(u.total_tokens for u in res.usages) == 4300
+
+
+def test_claude_code_subagent_jsonl_does_not_overwrite_parent(tmp_path):
+    proj_dir = tmp_path / "projects" / "demo"
+    sub_dir = proj_dir / "sess-main" / "subagents"
+    sub_dir.mkdir(parents=True)
+    parent = proj_dir / "sess-main.jsonl"
+    child = sub_dir / "agent-abc123.jsonl"
+
+    parent.write_text(
+        '{"type":"user","sessionId":"sess-main","timestamp":"2026-03-10T09:00:00Z","message":{"role":"user","content":"Main prompt"}}\n'
+        '{"type":"assistant","sessionId":"sess-main","timestamp":"2026-03-10T09:00:05Z","message":{"id":"m1","role":"assistant","model":"claude-sonnet-4-5","content":"Main reply","usage":{"input_tokens":100,"cache_read_input_tokens":300,"output_tokens":50}}}\n',
+        encoding="utf-8",
+    )
+    child.write_text(
+        '{"type":"user","sessionId":"sess-main","timestamp":"2026-03-10T09:00:10Z","message":{"role":"user","content":"Subagent prompt"}}\n'
+        '{"type":"assistant","sessionId":"sess-main","timestamp":"2026-03-10T09:00:15Z","message":{"id":"m2","role":"assistant","model":"claude-sonnet-4-5","content":"Subagent reply","usage":{"input_tokens":200,"cache_read_input_tokens":600,"output_tokens":80}}}\n',
+        encoding="utf-8",
+    )
+
+    db = Database(tmp_path / "claude_sub.db")
+    pipeline = ScanPipeline(db)
+    src = DiscoveredSource("Claude Code", str(proj_dir), 2, files=[str(parent), str(child)])
+    pipeline.scan_sources([src])
+    sessions = db.list_sessions()
+    assert len(sessions) == 2
+    assert {s["session_id"] for s in sessions} == {
+        "claude:sess-main",
+        "claude:sess-main:subagent:agent-abc123",
+    }
+    assert sum(s["total_tokens"] for s in sessions) == (100 + 300 + 50) + (200 + 600 + 80)
+    db.close()
+
+
+def test_claude_code_forked_uuid_file_does_not_overwrite_parent(tmp_path):
+    parent_id = "11111111-2222-3333-4444-555555555555"
+    child_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    parent = tmp_path / f"{parent_id}.jsonl"
+    child = tmp_path / f"{child_id}.jsonl"
+    parent.write_text(
+        f'{{"type":"user","sessionId":"{parent_id}","timestamp":"2026-03-10T09:00:00Z","message":{{"role":"user","content":"P1"}}}}\n'
+        f'{{"type":"assistant","sessionId":"{parent_id}","timestamp":"2026-03-10T09:00:05Z","message":{{"id":"mp1","role":"assistant","model":"claude-sonnet-4-5","content":"R1","usage":{{"input_tokens":500,"cache_read_input_tokens":5000,"output_tokens":100}}}}}}\n'
+        f'{{"type":"assistant","sessionId":"{parent_id}","timestamp":"2026-03-10T09:00:10Z","message":{{"id":"mp2","role":"assistant","model":"claude-sonnet-4-5","content":"R2","usage":{{"input_tokens":500,"cache_read_input_tokens":5000,"output_tokens":100}}}}}}\n',
+        encoding="utf-8",
+    )
+    child.write_text(
+        f'{{"type":"assistant","sessionId":"{parent_id}","timestamp":"2026-03-10T09:00:05Z","message":{{"id":"mp1","role":"assistant","model":"claude-sonnet-4-5","content":"R1","usage":{{"input_tokens":500,"cache_read_input_tokens":5000,"output_tokens":100}}}}}}\n'
+        f'{{"type":"user","sessionId":"{child_id}","timestamp":"2026-03-10T09:05:00Z","message":{{"role":"user","content":"Forked follow-up"}}}}\n'
+        f'{{"type":"assistant","sessionId":"{child_id}","timestamp":"2026-03-10T09:05:05Z","message":{{"id":"mc1","role":"assistant","model":"claude-sonnet-4-5","content":"Fork reply","usage":{{"input_tokens":200,"cache_read_input_tokens":1000,"output_tokens":50}}}}}}\n',
+        encoding="utf-8",
+    )
+    db = Database(tmp_path / "claude_fork.db")
+    pipeline = ScanPipeline(db)
+    pipeline.scan_sources([DiscoveredSource("Claude Code", str(tmp_path), 2, files=[str(parent), str(child)])])
+    sessions = {s["session_id"]: s for s in db.list_sessions()}
+    assert set(sessions) == {f"claude:{parent_id}", f"claude:{child_id}"}
+    assert sessions[f"claude:{parent_id}"]["total_tokens"] == 11200
+    assert sessions[f"claude:{child_id}"]["total_tokens"] == 1250
+    db.close()
+
+
+def test_opencode_sqlite_readonly_adapter(tmp_path):
+    db_path = tmp_path / "opencode.db"
+    con = sqlite3.connect(db_path)
+    con.execute("CREATE TABLE session (id TEXT PRIMARY KEY, title TEXT, directory TEXT, time_created INTEGER, time_updated INTEGER)")
+    con.execute("CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT)")
+    con.execute("CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, time_created INTEGER, data TEXT)")
+    con.execute("INSERT INTO session VALUES ('oc-1', 'Fix OpenCode parser', 'G:/Work/demo', 1773200000000, 1773200060000)")
+    con.execute(
+        "INSERT INTO message VALUES ('m1', 'oc-1', 1773200001000, ?)",
+        (json.dumps({"role": "user"}),),
+    )
+    con.execute(
+        "INSERT INTO message VALUES ('m2', 'oc-1', 1773200005000, ?)",
+        (
+            json.dumps(
+                {
+                    "role": "assistant",
+                    "modelID": "glm-5.3-flash",
+                    "tokens": {"total": 8765, "input": 152, "output": 204, "reasoning": 25, "cache": {"read": 8384, "write": 0}},
+                }
+            ),
+        ),
+    )
+    con.execute("INSERT INTO part VALUES ('p1', 'm1', 'oc-1', 1773200001000, ?)", (json.dumps({"type": "text", "text": "Audit opencode.db"}),))
+    con.execute("INSERT INTO part VALUES ('p2', 'm2', 'oc-1', 1773200005000, ?)", (json.dumps({"type": "text", "text": "Done auditing."}),))
+    con.execute(
+        "INSERT INTO part VALUES ('p3', 'm2', 'oc-1', 1773200004000, ?)",
+        (json.dumps({"type": "tool", "tool": "bash", "callID": "c1", "state": {"status": "completed", "input": {"cmd": "pytest"}, "output": "ok"}}),),
+    )
+    con.commit()
+    con.close()
+
+    os.chmod(db_path, stat.S_IREAD)
+    try:
+        adapter = OpenCodeAdapter()
+        det = adapter.detect(db_path)
+        assert det.matched is True
+        res = adapter.parse(db_path)
+        assert res.status == "parsed"
+        assert len(res.sessions) == 1
+        assert res.sessions[0].source_agent == "OpenCode"
+        assert res.sessions[0].model == "glm-5.3-flash"
+        assert res.sessions[0].project_name == "demo"
+        assert len(res.messages) == 2
+        assert len(res.tool_calls) == 1
+        assert res.tool_calls[0].tool_name == "bash"
+        assert res.tool_calls[0].success is True
+        assert sum(u.total_tokens for u in res.usages) == 8765
+    finally:
+        os.chmod(db_path, stat.S_IWRITE | stat.S_IREAD)
+
+
+def test_antigravity_transcript_adapter(tmp_path):
+    log_dir = tmp_path / "conv-abc-123" / ".system_generated" / "logs"
+    log_dir.mkdir(parents=True)
+    transcript = log_dir / "transcript.jsonl"
+    transcript_full = log_dir / "transcript_full.jsonl"
+    sample_content = (
+        '{"step_index":0,"type":"USER_INPUT","created_at":"2026-03-12T10:00:00Z","content":"Inspect local logs"}\n'
+        '{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-03-12T10:00:05Z","model":"gemini-3-pro","content":"Running check","input_tokens":2670,"cache_read_tokens":17444,"output_tokens":119,"tool_calls":[{"name":"run_command","args":{"CommandLine":"dir"}}]}\n'
+    )
+    transcript.write_text(sample_content, encoding="utf-8")
+    transcript_full.write_text(sample_content, encoding="utf-8")
+
+    adapter = AntigravityAdapter()
+    assert adapter.detect(transcript).matched is True
+    assert adapter.detect(transcript_full).matched is False  # never double count transcript_full
+
+    res = adapter.parse(transcript)
+    assert res.status == "parsed"
+    assert len(res.sessions) == 1
+    assert res.sessions[0].session_id == "antigravity:conv-abc-123"
+    assert res.sessions[0].model == "gemini-3-pro"
+    assert len(res.messages) == 2
+    assert len(res.tool_calls) == 1
+    assert res.tool_calls[0].tool_name == "run_command"
+    assert sum(u.total_tokens for u in res.usages) == 2670 + 17444 + 119
+
+
+def test_copilot_cli_sqlite_readonly_adapter(tmp_path):
+    db_path = tmp_path / "session-store.db"
+    con = sqlite3.connect(db_path)
+    con.execute("CREATE TABLE sessions (id TEXT PRIMARY KEY, cwd TEXT, repository TEXT, host_type TEXT, branch TEXT, summary TEXT, created_at TEXT, updated_at TEXT)")
+    con.execute("CREATE TABLE turns (id INTEGER PRIMARY KEY, session_id TEXT, turn_index INTEGER, user_message TEXT, assistant_response TEXT, timestamp TEXT)")
+    con.execute(
+        "CREATE TABLE assistant_usage_events (id INTEGER PRIMARY KEY, session_id TEXT, turn_index INTEGER, model TEXT, copilot_usage_model TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, reasoning_tokens INTEGER, event_id TEXT)"
+    )
+    con.execute("INSERT INTO sessions VALUES ('s1', 'G:/Work/cli', 'owner/cli', 'local', 'main', 'CLI debug', '2026-09-15T13:19:00Z', '2026-09-15T13:20:00Z')")
+    con.execute("INSERT INTO turns VALUES (1, 's1', 0, 'Explain error', 'Here is the fix.', '2026-09-15T13:19:10Z')")
+    con.execute("INSERT INTO assistant_usage_events VALUES (1, 's1', 0, 'gpt-5.6-luna', 'gpt-5.6-luna', 41989, 198, 41221, 765, 16, 'e1')")
+    con.commit()
+    con.close()
+
+    os.chmod(db_path, stat.S_IREAD)
+    try:
+        adapter = GitHubCopilotAdapter()
+        det = adapter.detect(db_path)
+        assert det.matched is True
+        assert det.file_format == "copilot_cli_sqlite"
+        res = adapter.parse(db_path)
+        assert res.status == "parsed"
+        assert len(res.sessions) == 1
+        assert res.sessions[0].session_id == "copilot-cli:s1"
+        assert res.sessions[0].model == "gpt-5.6-luna"
+        assert len(res.messages) == 2
+        # input_tokens (41989) already includes cache_read + cache_write
+        assert sum(u.total_tokens for u in res.usages) == 41989 + 198
+    finally:
+        os.chmod(db_path, stat.S_IWRITE | stat.S_IREAD)

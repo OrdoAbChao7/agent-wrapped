@@ -38,16 +38,18 @@ pytest -q
 
 ### 已支持数据源
 
-1. **Claude Code** (`adapters/claude_code.py`)：流式解析 `~/.claude/projects/**/*.jsonl`，支持 `custom-title`、原生 Token 用量（含缓存读写与推理 Token）、工具调用与结果匹配、损坏 JSONL 行容错。
-2. **Codex CLI** (`adapters/codex_cli.py`)：流式解析 `~/.codex/sessions` 与 `~/.codex/archived_sessions` 下的 rollout `.jsonl`（在安装 `zstandard` 时亦支持 `.jsonl.zst`），支持 `session_meta`、`response_item`、`function_call` / `custom_tool_call`、`token_count` / `token_usage_record` 去重统计。
+1. **Claude Code** (`adapters/claude_code.py`)：流式解析 `~/.claude/projects/**/*.jsonl`（含 `subagents/agent-*.jsonl` 独立子代理归档与分叉会话防覆写保护），支持 `custom-title`、原生 Token 用量（含缓存读写与推理 Token）、工具调用与结果匹配、损坏 JSONL 行容错。
+2. **Codex CLI** (`adapters/codex_cli.py`)：流式解析 `~/.codex/sessions` 与 `~/.codex/archived_sessions` 下的 rollout `.jsonl` / `.jsonl.zst`，保留首条 `session_meta` 线程 ID 与续接分段 `_<uuid>` 避免子代理/分叉覆写，支持 `response_item`、`function_call` / `custom_tool_call`、`token_count` / `token_usage_record` 去重统计。
 3. **Cursor** (`adapters/cursor.py`)：严格只读模式 (`mode=ro`) 读取 `globalStorage/state.vscdb` (`cursorDiskKV`: `composerData`/`bubbleId`) 与 `workspaceStorage/*/state.vscdb` (`ItemTable` + `workspace.json`)，解析消息、Token 用量与 `toolFormerData` 工具调用。
-4. **GitHub Copilot** (`adapters/copilot.py`)：解析 VS Code `workspaceStorage/*/chatSessions/*.json` 与增量日志 `.jsonl`，关联 `workspace.json` 提取项目路径，提取消息与 `toolInvocationSerialized` 工具调用。
-5. **ChatGPT 官方导出** (`adapters/chatgpt.py`)：支持导入官方导出的 `conversations.json` 与 `.zip` 压缩包（内存只读解压，不落盘，支持 `mapping` 树顺序还原）。
+4. **GitHub Copilot** (`adapters/copilot.py`)：解析 VS Code `workspaceStorage/*/chatSessions/*.json` 与增量日志 `.jsonl`（关联 `workspace.json`），并支持严格只读解析 Copilot CLI 的 `~/.copilot/session-store.db`（`sessions` / `turns` / `assistant_usage_events`）。
+5. **OpenCode** (`adapters/opencode.py`)：严格只读模式 (`mode=ro`, `PRAGMA query_only=ON`) 读取 `~/.local/share/opencode/opencode.db`（`session` / `message` / `part`），提取文本、工具调用与原生精确 Token。
+6. **Antigravity** (`adapters/antigravity.py`)：流式只读解析 `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`（跳过 `transcript_full.jsonl` 避免重复），提取 `USER_INPUT`、`PLANNER_RESPONSE`、模型名、精确 Token（含缓存命中）与 `tool_calls`。
+7. **ChatGPT 官方导出** (`adapters/chatgpt.py`)：支持导入官方导出的 `conversations.json` 与 `.zip` 压缩包（内存只读解压，不落盘，支持 `mapping` 树顺序还原）。
 
 ### 待适配数据源（安全跳过，不伪造解析）
 
 - **Gemini CLI** (`adapters/gemini_cli.py`)：待基于真实本地样本确认格式后开放解析，当前会安全记录为 `unparsed`。
-- **Windsurf / Cline / Roo Code / OpenCode / Kimi / 豆包 / 通义千问 / DeepSeek** (`adapters/placeholders.py`)：保留独立适配器入口与目录发现提示，未适配文件记录为待适配，不阻断其他文件扫描。
+- **Windsurf / Cline / Roo Code / Kimi / 豆包 / 通义千问 / DeepSeek** (`adapters/placeholders.py`)：保留独立适配器入口与目录发现提示，未适配文件记录为待适配，不阻断其他文件扫描。
 
 ## 统一数据模型与增量索引
 

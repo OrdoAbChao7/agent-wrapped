@@ -59,6 +59,7 @@ AGENT_HINTS: dict[str, tuple[str, ...]] = {
     "Cline": ("cline",),
     "Roo Code": ("roo",),
     "OpenCode": ("opencode",),
+    "Antigravity": ("antigravity",),
     "Kimi": ("kimi", "moonshot"),
     "豆包": ("doubao", "bytedance"),
     "通义千问": ("qwen", "tongyi"),

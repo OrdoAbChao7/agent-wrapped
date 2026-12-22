@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -30,12 +31,13 @@ CLAUDE_RECORD_TYPES = {
     "cost-state",
     "agent-name",
 }
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 
 
 class ClaudeCodeAdapter(BaseAdapter):
     agent_name = "Claude Code"
     adapter_name = "claude_code"
-    parser_version = "2.0.0"
+    parser_version = "2.2.0"
     supported = True
 
     def data_dirs(self) -> list[Path]:
@@ -248,6 +250,7 @@ class ClaudeCodeAdapter(BaseAdapter):
         return events
 
     def parse(self, path: Path) -> AdapterResult:
+        is_subagent = "subagents" in {p.lower() for p in path.parts} or path.name.lower().startswith("agent-")
         default_sid = f"claude:{path.stem}"
         sessions_meta: dict[str, dict[str, Any]] = {}
         messages_by_sid: dict[str, list[Message]] = {}
@@ -290,7 +293,10 @@ class ClaudeCodeAdapter(BaseAdapter):
                     seq_counter += 1
                     ev = self.normalize(record, default_session_id=default_sid, sequence=seq_counter)
                     raw_sid = ev.session_updates.get("session_id") or path.stem
-                    sid = raw_sid if raw_sid.startswith("claude:") else f"claude:{raw_sid}"
+                    if is_subagent:
+                        sid = f"claude:{raw_sid}:subagent:{path.stem}"
+                    else:
+                        sid = raw_sid if raw_sid.startswith("claude:") else f"claude:{raw_sid}"
 
                     meta = sessions_meta.setdefault(
                         sid,
@@ -301,6 +307,7 @@ class ClaudeCodeAdapter(BaseAdapter):
                             "created_at": "",
                             "updated_at": "",
                             "model": "Unknown",
+                            "parent_session_id": raw_sid if is_subagent else "",
                         },
                     )
                     if ev.session_updates.get("title"):
@@ -357,6 +364,12 @@ class ClaudeCodeAdapter(BaseAdapter):
                 adapter_name=self.adapter_name,
                 parser_version=self.parser_version,
             )
+
+        # When a forked/resumed session file (<uuid>.jsonl) contains copied ancestor lines carrying
+        # the parent's sessionId, emit only this file's own session so it never overwrites the parent.
+        own_sid = f"claude:{path.stem}"
+        if not is_subagent and UUID_RE.match(path.stem) and own_sid in sessions_meta:
+            sessions_meta = {own_sid: sessions_meta[own_sid]}
 
         sessions: list[Session] = []
         all_messages: list[Message] = []
@@ -417,7 +430,11 @@ class ClaudeCodeAdapter(BaseAdapter):
                     parser_version=self.parser_version,
                     parse_status=parse_status,
                     parse_error=parse_error,
-                    metadata={"malformed_lines": malformed_lines},
+                    metadata={
+                        "malformed_lines": malformed_lines,
+                        "is_subagent": is_subagent,
+                        "parent_session_id": meta.get("parent_session_id", ""),
+                    },
                 )
             )
 
