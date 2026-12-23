@@ -29,9 +29,9 @@ PAGE_TITLES_ZH = {
 }
 THEMES = ("Editorial", "Receipt", "BentoLight")
 THEME_TITLES_ZH = {
-    "Editorial": "Editorial · 瑞士印艺典藏画报",
-    "Receipt": "Receipt · 复古热敏分段票据",
-    "BentoLight": "BentoLight · 苹果极简工作台",
+    "Editorial": "瑞士印艺典藏画报",
+    "Receipt": "复古热敏分段票据",
+    "BentoLight": "极简瓷光工作台",
 }
 
 W, H = base.W, base.H
@@ -87,13 +87,13 @@ def _extract_deck_data(report: Mapping[str, Any]) -> dict[str, Any]:
     data["personality"] = str(report.get("personality") or _derive_title(data))
     data["headline"] = str(
         report.get("headline")
-        or f"在 {data['active_days']} 个活跃日里，与 {data['agent_count']} 个本地 Agent 协作完成 {data['sessions']:,} 次深度会话。"
-    )
+        or f"在 {data['active_days']} 个活跃日里，与 {data['agent_count']} 个本地智能体协作完成 {data['sessions']:,} 次深度会话。"
+    ).replace("Agent", "智能体")
     raw_ach = list(report.get("achievements") or [])
     if not raw_ach:
         raw_ach = [
             f"主力搭档 {data['top_agent']} 承担了最多协作",
-            f"缓存命中率达到 {data['cache_pct']}%，节省 {_fmt(cached)} Token",
+            f"缓存命中率达到 {data['cache_pct']}%，节省 {_fmt(cached)} 词元",
             f"最长连续活跃 {data['longest_streak'] or data['active_days']} 天，高峰集中在 {data['peak_hour']:02d}:00",
         ]
     data["milestones"] = raw_ach[:3]
@@ -142,12 +142,12 @@ def _draw_segmented_bar(
 
 def _derive_title(data: Mapping[str, Any]) -> str:
     if data["tool_calls"] >= 500:
-        return "多 Agent 工程建筑师"
+        return "多智能体工程建筑师"
     if data["peak_hour"] >= 22 or data["peak_hour"] <= 3:
         return "深夜代码守夜人"
     if data["agent_count"] >= 4:
         return "跨平台协作调度者"
-    return "本地 AI 深度构建者"
+    return "本地智能深度构建者"
 
 
 def _paste_cropped_woodcut(
@@ -262,12 +262,12 @@ def _ed_base(data: Mapping[str, Any], page: int, section_tag: str) -> tuple[Imag
 
     # Top Masthead
     draw.line((_s(m), _s(54), _s(W - m), _s(54)), fill=(*ED_INK, 255), width=_s(3))
-    _text(draw, m, 67, "AGENT WRAPPED", 16, ED_INK, style="mono", bold=True)
+    _text(draw, m, 66, "智能体年鉴", 17, ED_INK, style="serif", bold=True)
     _text(draw, W / 2 - 20, 66, f"{data['year']} 年度档案 · {section_tag}", 14, ED_MUTED, style="sans", bold=True, anchor="ma")
     for i, col in enumerate((ED_INK, ED_VERMILION, ED_COBALT, ED_FOREST, ED_OCHRE)):
-        sx = W - m - 166 + i * 15
+        sx = W - m - 178 + i * 15
         draw.rectangle((_s(sx), _s(70), _s(sx + 10), _s(80)), fill=(*col, 255))
-    _text(draw, W - m, 67, f"{page:02d} / 04", 15, ED_VERMILION, style="mono", bold=True, anchor="ra")
+    _text(draw, W - m, 66, f"第 {page:02d}/04 联", 14, ED_VERMILION, style="sans", bold=True, anchor="ra")
     draw.line((_s(m), _s(98), _s(W - m), _s(98)), fill=(*ED_RULE, 255), width=_s(1))
     return canvas, draw
 
@@ -289,21 +289,21 @@ def _ed_page_01(data: dict[str, Any]) -> Image.Image:
     draw.line((_s(554), _s(367), _s(1016), _s(367)), fill=(*ED_RULE, 90), width=_s(1))
     draw.line((_s(785), _s(136), _s(785), _s(598)), fill=(*ED_RULE, 90), width=_s(1))
 
-    _text(draw, m, 140, "NO. 01  //  年度封面", 14, ED_VERMILION, style="sans", bold=True)
-    _text(draw, m, 180, "多 Agent", 72, ED_INK, style="serif", bold=True)
+    _text(draw, m, 140, "卷一  ·  年度封面", 14, ED_VERMILION, style="sans", bold=True)
+    _text(draw, m, 180, "多智能体", 72, ED_INK, style="serif", bold=True)
     _text(draw, m, 268, "年度使用档案。", 64, ED_INK, style="serif", bold=True)
-    _text(draw, m, 366, "从本地日志与 SQLite 中生长出的个人工作年鉴", 18, ED_MUTED, style="sans")
+    _text(draw, m, 366, "从本地日志与数据库中生长出的个人工作年鉴", 18, ED_MUTED, style="sans")
 
     # Hero Token Display + Print Accent Tag
-    _text(draw, m, 464, "全年累计处理 TOKEN", 14, ED_MUTED, style="sans", bold=True)
+    _text(draw, m, 464, "全年累计处理词元（Token）", 14, ED_MUTED, style="sans", bold=True)
     _text(draw, m, 494, _fmt(data["tokens"]), 116, ED_INK, style="display", bold=True)
-    _text(draw, m, 626, f"精确总量 {data['tokens']:,} Tokens  ·  缓存命中 {data['cache_pct']}%", 17, ED_VERMILION, style="sans", bold=True)
+    _text(draw, m, 626, f"精确总量 {data['tokens']:,} 词元  ·  缓存命中 {data['cache_pct']}%", 17, ED_VERMILION, style="sans", bold=True)
     _text(draw, 785, 610, "图 01 — 孔版印艺年度主徽章", 12, ED_FAINT, style="sans", anchor="ma")
 
     # Spacious 2x2 Editorial KPI Grid with subtle letterpress left accent bars
     draw.line((_s(m), _s(680), _s(W - m), _s(680)), fill=(*ED_INK, 255), width=_s(2))
     grid = [
-        ("总会话数", f"{data['sessions']:,}", f"覆盖 {data['agent_count']} 个本地 Agent 平台", ED_VERMILION),
+        ("总会话数", f"{data['sessions']:,}", f"覆盖 {data['agent_count']} 个本地智能体平台", ED_VERMILION),
         ("消息轮次", f"{data['messages']:,}", "完整记录每轮提问与生成", ED_INK),
         ("工具调用", f"{data['tool_calls']:,}", "命令执行、代码读写与检索", ED_COBALT),
         ("活跃天数", f"{data['active_days']:,} 天", f"最长连续协作 {data['longest_streak'] or data['active_days']} 天", ED_FOREST),
@@ -358,19 +358,19 @@ def _ed_page_02(data: dict[str, Any]) -> Image.Image:
     tot_s = sum(a["sessions"] for a in agents) or 1
     top_pct = int(round(100 * agents[0]["sessions"] / tot_s)) if agents else 0
 
-    _text(draw, m, 138, "NO. 02  //  多 AGENT 阵营", 14, ED_FOREST, style="sans", bold=True)
+    _text(draw, m, 138, "卷二  ·  多智能体阵营", 14, ED_FOREST, style="sans", bold=True)
     _text(draw, m, 174, "谁陪你走过", 56, ED_INK, style="serif", bold=True)
     _text(draw, m, 248, "这一年。", 56, ED_INK, style="serif", bold=True)
 
     _text(draw, m, 342, "年度主力搭档", 14, ED_MUTED, style="sans", bold=True)
     _text(draw, m, 372, _fit(data["top_agent"], 48, 520, bold=True), 48, ED_VERMILION, style="sans", bold=True)
-    _text(draw, m, 438, f"承担 {top_pct}% 的会话协作 · 消耗 {_fmt(agents[0]['tokens']) if agents else '0'} Token", 16, ED_INK, style="sans")
-    _text(draw, 818, 522, "图 02 — 多 Agent 协作几何构成", 12, ED_FAINT, style="sans", anchor="ma")
+    _text(draw, m, 438, f"承担 {top_pct}% 的会话协作 · 消耗 {_fmt(agents[0]['tokens']) if agents else '0'} 词元", 16, ED_INK, style="sans")
+    _text(draw, 818, 522, "图 02 — 多智能体协作几何构成", 12, ED_FAINT, style="sans", anchor="ma")
 
     # Spacious 5-Agent Distribution Table with numbered color badges
     draw.line((_s(m), _s(558), _s(W - m), _s(558)), fill=(*ED_INK, 255), width=_s(2))
     _text(draw, m, 576, "各平台协作分布", 15, ED_INK, style="sans", bold=True)
-    _text(draw, W - m, 577, "会话占比  /  工具调用  /  Token 总量", 13, ED_MUTED, style="sans", anchor="ra")
+    _text(draw, W - m, 577, "会话占比  /  工具调用  /  词元总量", 13, ED_MUTED, style="sans", anchor="ra")
 
     bar_colors = [ED_VERMILION, ED_INK, ED_COBALT, ED_FOREST, ED_OCHRE]
     max_s = max((a["sessions"] for a in agents), default=1) or 1
@@ -414,8 +414,10 @@ def _ed_page_02(data: dict[str, Any]) -> Image.Image:
         _text(draw, tx + tw / 2, ty + 17, _fit(mod, 14, tw - 16, style="mono", bold=True), 14, bcol, style="mono", bold=True, anchor="mm")
         tx += tw + 12
 
+    _paste_asset(canvas, "gflow_ed_arsenal_print.jpg", m + 16, 1142, 180, 108, multiply=True)
+    draw = ImageDraw.Draw(canvas, "RGBA")
     rx = mid_x + 28
-    _text(draw, rx, bot_y + 20, "高频工具调用 TOP 4", 15, ED_INK, style="sans", bold=True)
+    _text(draw, rx, bot_y + 20, "高频工具调用前四", 15, ED_INK, style="sans", bold=True)
     tools = data["top_tools"][:4]
     max_t = max((c for _, c in tools), default=1) or 1
     for i, (tname, tcnt) in enumerate(tools):
@@ -437,7 +439,7 @@ def _ed_page_03(data: dict[str, Any]) -> Image.Image:
     draw = ImageDraw.Draw(canvas, "RGBA")
     m = 70
 
-    _text(draw, m, 138, "NO. 03  //  时间节律与缓存", 14, ED_COBALT, style="sans", bold=True)
+    _text(draw, m, 138, "卷三  ·  时间节律与缓存", 14, ED_COBALT, style="sans", bold=True)
     _text(draw, m, 174, "你的专注，", 56, ED_INK, style="serif", bold=True)
     _text(draw, m, 248, "有自己的时区。", 56, ED_INK, style="serif", bold=True)
 
@@ -501,7 +503,7 @@ def _ed_page_03(data: dict[str, Any]) -> Image.Image:
 
     # Token Composition Bar
     draw.line((_s(m), _s(1106), _s(W - m), _s(1106)), fill=(*ED_RULE, 255), width=_s(1))
-    _text(draw, m, 1124, "TOKEN 构成与缓存命中", 15, ED_INK, style="sans", bold=True)
+    _text(draw, m, 1124, "词元构成与缓存命中", 15, ED_INK, style="sans", bold=True)
     _text(draw, W - m, 1124, f"缓存命中率 {data['cache_pct']}% · 节省 {_fmt(data['cached_tokens'])}", 14, ED_VERMILION, style="sans", bold=True, anchor="ra")
 
     parts = [
@@ -533,11 +535,11 @@ def _ed_page_04(data: dict[str, Any]) -> Image.Image:
     draw = ImageDraw.Draw(canvas, "RGBA")
     m = 70
 
-    _text(draw, m, 144, "NO. 04  //  年度工作签", 14, ED_VERMILION, style="sans", bold=True)
+    _text(draw, m, 144, "卷四  ·  年度工作签", 14, ED_VERMILION, style="sans", bold=True)
     _text(draw, m, 184, _fit(data["personality"], 54, 520, style="serif", bold=True), 54, ED_INK, style="serif", bold=True)
     _text(draw, m, 272, _fit(data["headline"], 17, 520, style="sans"), 17, ED_MUTED, style="sans")
     draw.rectangle((_s(m), _s(338), _s(m + 228), _s(378)), fill=(*ED_INK, 255))
-    _text(draw, m + 114, 358, f"FY {data['year']}  ·  LOCAL ARCHIVE", 13, ED_PAPER, style="mono", bold=True, anchor="mm")
+    _text(draw, m + 114, 358, f"{data['year']} 年度 · 本地典藏", 14, ED_PAPER, style="sans", bold=True, anchor="mm")
     _text(draw, m, 418, "图 04 — 孔版印艺罗盘与棱镜封底章", 12, ED_FAINT, style="sans")
 
     # 3 Annual Milestones with Editorial Numbering
@@ -554,22 +556,24 @@ def _ed_page_04(data: dict[str, Any]) -> Image.Image:
         if i < 2:
             draw.line((_s(m + 68), _s(y + 74), _s(W - m), _s(y + 74)), fill=(*ED_RULE, 255), width=_s(1))
 
-    # Closing Archive Colophon Box
+    # Closing Archive Colophon Box + bespoke vermilion stamp
     box_top, box_bot = 934, 1222
     draw.rectangle((_s(m), _s(box_top), _s(W - m), _s(box_bot)), fill=(235, 229, 218, 210), outline=(*ED_INK, 255), width=_s(2))
-    _text(draw, m + 36, box_top + 30, "年度归档声明  //  COLOPHON", 14, ED_VERMILION, style="sans", bold=True)
+    _paste_asset(canvas, "gflow_ed_red_seal.jpg", W / 2 - 58, box_top + 48, 116, 116, multiply=True)
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    _text(draw, m + 36, box_top + 30, "年度归档声明 · 典藏印记", 14, ED_VERMILION, style="sans", bold=True)
     _text(draw, m + 36, box_top + 66, _fmt(data["tokens"]), 72, ED_INK, style="display", bold=True)
-    _text(draw, m + 36, box_top + 152, "TOTAL TOKENS · 全量本地统计", 14, ED_MUTED, style="sans", bold=True)
+    _text(draw, m + 36, box_top + 152, "全年总计词元 · 纯本地只读统计", 14, ED_MUTED, style="sans", bold=True)
 
     right_col_x = W - m - 36
     _text(draw, right_col_x, box_top + 40, f"{data['sessions']:,} 次会话 · {data['messages']:,} 条消息", 18, ED_INK, style="sans", bold=True, anchor="ra")
     _text(draw, right_col_x, box_top + 78, f"{data['tool_calls']:,} 次工具调用 · {data['active_days']} 个活跃日", 16, ED_MUTED, style="sans", anchor="ra")
-    _text(draw, right_col_x, box_top + 120, "云端上传字节：0 B", 16, ED_FOREST, style="sans", bold=True, anchor="ra")
+    _text(draw, right_col_x, box_top + 120, "云端上传字节：0 字节", 16, ED_FOREST, style="sans", bold=True, anchor="ra")
     _text(draw, right_col_x, box_top + 158, "所有原始日志只读访问，正文保留在本机", 13, ED_FAINT, style="sans", anchor="ra")
 
     draw.line((_s(m + 36), _s(box_bot - 64), _s(W - m - 36), _s(box_bot - 64)), fill=(*ED_RULE, 255), width=_s(1))
     _text(draw, m + 36, box_bot - 42, "把这组四联画报存作你的年度工作纪念。", 15, ED_INK, style="sans", bold=True)
-    _text(draw, right_col_x, box_bot - 41, f"ARCHIVE-{data['year']}-LOCAL", 13, ED_MUTED, style="mono", anchor="ra")
+    _text(draw, right_col_x, box_bot - 41, f"本地归档 · {data['year']}", 13, ED_MUTED, style="sans", bold=True, anchor="ra")
 
     _ed_footer(draw, 4, "完 · 四联典藏全套")
     return canvas
@@ -648,8 +652,8 @@ def _rc_dashed(draw: ImageDraw.ImageDraw, y_pos: float, char: str = "-") -> None
 
 def _rc_footer(draw: ImageDraw.ImageDraw, pad_l: float, pad_r: float, page: int, label: str) -> None:
     _rc_dashed(draw, 1218, "-")
-    _text(draw, pad_l, 1244, f"票据编号 #{page:02d}/04 · {label}", 13, RC_MUTED, style="sans", bold=True)
-    _text(draw, pad_r, 1244, "LOCAL ONLY · 0 B", 13, RC_INK, style="mono", bold=True, anchor="ra")
+    _text(draw, pad_l, 1244, f"票据第 {page:02d}/04 联 · {label}", 13, RC_MUTED, style="sans", bold=True)
+    _text(draw, pad_r, 1244, "纯本地解析 · 零上传", 13, RC_INK, style="sans", bold=True, anchor="ra")
 
 
 def _rc_stamp_circle(canvas: Image.Image, x: float, y: float, top_t: str, mid_t: str, bot_t: str, color: tuple[int, int, int]) -> None:
@@ -682,18 +686,18 @@ def _rc_page_01(data: dict[str, Any]) -> Image.Image:
     draw = ImageDraw.Draw(canvas, "RGBA")
     mid = W / 2
 
-    _text(draw, mid, 224, "***  AGENT WRAPPED  ***", 28, RC_INK, style="mono", bold=True, anchor="ma")
-    _text(draw, mid, 266, "本地多 AGENT 年度使用总单", 18, RC_MUTED, style="sans", bold=True, anchor="ma")
-    _text(draw, mid, 298, f"FY {data['year']}  ·  SQLite 只读解析  ·  SLIP 01 / 04", 13, RC_FAINT, style="sans", anchor="ma")
+    _text(draw, mid, 224, "···  智能体年度总单  ···", 28, RC_INK, style="serif", bold=True, anchor="ma")
+    _text(draw, mid, 268, "本地多智能体年度协作凭证", 17, RC_MUTED, style="sans", bold=True, anchor="ma")
+    _text(draw, mid, 298, f"{data['year']} 年度  ·  本地只读核验  ·  第 01 / 04 联", 13, RC_FAINT, style="sans", anchor="ma")
     _rc_dashed(draw, 336, "=")
 
-    _text(draw, mid, 378, "全年累计 TOKEN 总量", 16, RC_MUTED, style="sans", bold=True, anchor="ma")
+    _text(draw, mid, 378, "全年累计词元总量（Token）", 16, RC_MUTED, style="sans", bold=True, anchor="ma")
     _text(draw, mid, 412, _fmt(data["tokens"]), 112, RC_INK, style="mono", bold=True, anchor="ma")
-    _text(draw, mid, 542, f"精确记录：{data['tokens']:,} Tokens  ·  缓存命中 {data['cache_pct']}%", 15, RC_RED, style="sans", bold=True, anchor="ma")
+    _text(draw, mid, 542, f"精确记录：{data['tokens']:,} 词元  ·  缓存命中 {data['cache_pct']}%", 15, RC_RED, style="sans", bold=True, anchor="ma")
     _rc_dashed(draw, 588, "=")
 
     rows = [
-        ("01  总会话数", f"{data['sessions']:,} 次", f"覆盖 {data['agent_count']} 个 Agent 平台"),
+        ("01  总会话数", f"{data['sessions']:,} 次", f"覆盖 {data['agent_count']} 个本地智能体平台"),
         ("02  消息轮次", f"{data['messages']:,} 条", "完整收录用户提问与回复"),
         ("03  工具调用", f"{data['tool_calls']:,} 次", "终端命令 / 文件读写 / 检索"),
         ("04  活跃天数", f"{data['active_days']:,} 天", f"最长连击 {data['longest_streak'] or data['active_days']} 天"),
@@ -708,6 +712,8 @@ def _rc_page_01(data: dict[str, Any]) -> Image.Image:
         if y < 1090:
             draw.line((_s(pad_l), _s(y - 22), _s(pad_r), _s(y - 22)), fill=(230, 225, 215, 255), width=_s(1))
 
+    _paste_cropped_woodcut(canvas, "gflow_rc_typewriter_cut.jpg", pad_l + 68, 108, 108, 108)
+    draw = ImageDraw.Draw(canvas, "RGBA")
     _text(draw, mid, 1142, "—  翻阅下联查看分平台消费明细  —", 14, RC_MUTED, style="sans", anchor="ma")
     _rc_footer(draw, pad_l, pad_r, 1, "开票总览")
     return canvas
@@ -720,15 +726,15 @@ def _rc_page_02(data: dict[str, Any]) -> Image.Image:
     draw = ImageDraw.Draw(canvas, "RGBA")
     mid = W / 2
 
-    _text(draw, pad_l, 96, "AGENT WRAPPED // 分平台账单  ·  SLIP 02 / 04", 14, RC_RED, style="sans", bold=True)
-    _text(draw, pad_l, 134, "各 Agent 明细清单", 34, RC_INK, style="sans", bold=True)
-    _text(draw, pad_l, 184, f"共 {data['agent_count']} 个本地 Agent 参与协作，按会话次数排序", 15, RC_MUTED, style="sans")
+    _text(draw, pad_l, 96, "智能体分平台账单  ·  第 02 / 04 联", 14, RC_RED, style="sans", bold=True)
+    _text(draw, pad_l, 134, "各智能体明细清单", 34, RC_INK, style="sans", bold=True)
+    _text(draw, pad_l, 184, f"共 {data['agent_count']} 个本地智能体参与协作，按会话次数排序", 15, RC_MUTED, style="sans")
     _rc_dashed(draw, 230, "=")
 
-    _text(draw, pad_l, 258, "次数    AGENT 平台", 14, RC_MUTED, style="sans", bold=True)
+    _text(draw, pad_l, 258, "次数    智能体平台", 14, RC_MUTED, style="sans", bold=True)
     _text(draw, pad_r - 246, 258, "消息", 14, RC_MUTED, style="sans", bold=True, anchor="ra")
     _text(draw, pad_r - 134, 258, "工具", 14, RC_MUTED, style="sans", bold=True, anchor="ra")
-    _text(draw, pad_r, 258, "TOKEN", 14, RC_MUTED, style="mono", bold=True, anchor="ra")
+    _text(draw, pad_r, 258, "词元总量", 14, RC_MUTED, style="sans", bold=True, anchor="ra")
     _rc_dashed(draw, 288, "-")
 
     agents = data["agents"]
@@ -762,11 +768,11 @@ def _rc_page_02(data: dict[str, Any]) -> Image.Image:
 
     mid_x = W / 2 + 12
     draw.line((_s(mid_x - 22), _s(814), _s(mid_x - 22), _s(1024)), fill=(222, 217, 207, 255), width=_s(1))
-    _text(draw, mid_x, 810, "高频工具 TOP 4", 16, RC_INK, style="sans", bold=True)
+    _text(draw, mid_x, 810, "高频工具前四", 16, RC_INK, style="sans", bold=True)
     for i, (tname, tcnt) in enumerate(data["top_tools"][:4]):
         ty = 854 + i * 44
-        _text(draw, mid_x, ty, _fit(tname, 16, 220, style="mono", bold=True), 16, RC_INK, style="mono", bold=True)
-        _text(draw, pad_r, ty, f"{tcnt:,}x", 16, RC_BLUE, style="mono", bold=True, anchor="ra")
+        _text(draw, mid_x, ty, _fit(tname, 16, 200, style="mono", bold=True), 16, RC_INK, style="mono", bold=True)
+        _text(draw, pad_r, ty, f"{tcnt:,} 次", 15, RC_BLUE, style="sans", bold=True, anchor="ra")
 
     _rc_dashed(draw, 1056, "-")
     _text(draw, pad_l, 1086, "平台小计", 18, RC_MUTED, style="sans", bold=True)
@@ -781,7 +787,7 @@ def _rc_page_03(data: dict[str, Any]) -> Image.Image:
     _paste_cropped_woodcut(canvas, "motif_receipt_clock.jpg", pad_r - 78, 92, 130, 130)
     draw = ImageDraw.Draw(canvas, "RGBA")
 
-    _text(draw, pad_l, 96, "AGENT WRAPPED // 时段与缓存  ·  SLIP 03 / 04", 14, RC_BLUE, style="sans", bold=True)
+    _text(draw, pad_l, 96, "时段与缓存账单  ·  第 03 / 04 联", 14, RC_BLUE, style="sans", bold=True)
     _text(draw, pad_l, 134, "时间节律与缓存减免", 32, RC_INK, style="sans", bold=True)
     _text(draw, pad_l, 184, f"活跃高峰 {data['peak_hour']:02d}:00 · 最长连击 {data['longest_streak'] or data['active_days']} 天", 15, RC_MUTED, style="sans", bold=True)
     _rc_dashed(draw, 238, "=")
@@ -830,12 +836,12 @@ def _rc_page_03(data: dict[str, Any]) -> Image.Image:
     _rc_dashed(draw, 808, "=")
 
     # Token Breakdown & Cache Discount Ledger + Subtle Indigo Cache Stamp
-    _text(draw, pad_l, 838, "TOKEN 构成与缓存减免明细", 15, RC_INK, style="sans", bold=True)
+    _text(draw, pad_l, 838, "词元构成与缓存减免明细", 15, RC_INK, style="sans", bold=True)
     rows = [
-        ("原始输入 TOKEN", _fmt(data["input_tokens"]), RC_INK),
-        ("模型输出 TOKEN", _fmt(data["output_tokens"]), RC_INK),
+        ("原始输入词元", _fmt(data["input_tokens"]), RC_INK),
+        ("模型输出词元", _fmt(data["output_tokens"]), RC_INK),
         (f"缓存命中节省（命中率 {data['cache_pct']}%）", f"-{_fmt(data['cached_tokens'])}", RC_RED),
-        ("深度推理思考 TOKEN", _fmt(data["reasoning_tokens"]), RC_BLUE),
+        ("深度推理思考词元", _fmt(data["reasoning_tokens"]), RC_BLUE),
     ]
     y = 884
     for lbl, val, col in rows:
@@ -847,7 +853,7 @@ def _rc_page_03(data: dict[str, Any]) -> Image.Image:
     draw = ImageDraw.Draw(canvas, "RGBA")
 
     _rc_dashed(draw, 1082, "-")
-    _text(draw, pad_l, 1114, "净计总 TOKEN", 18, RC_INK, style="sans", bold=True)
+    _text(draw, pad_l, 1114, "净计总词元", 18, RC_INK, style="sans", bold=True)
     _text(draw, pad_r, 1108, _fmt(data["tokens"]), 30, RC_INK, style="mono", bold=True, anchor="ra")
     _rc_footer(draw, pad_l, pad_r, 3, "时段与缓存账单")
     return canvas
@@ -855,7 +861,8 @@ def _rc_page_03(data: dict[str, Any]) -> Image.Image:
 
 def _rc_page_04(data: dict[str, Any]) -> Image.Image:
     canvas, pad_l, pad_r = _rc_slip(4)
-    _paste_cropped_woodcut(canvas, "motif_receipt_seal.jpg", W / 2, 92, 130, 130)
+    if not _paste_cropped_woodcut(canvas, "gflow_rc_laurel_badge.jpg", W / 2, 88, 136, 136):
+        _paste_cropped_woodcut(canvas, "motif_receipt_seal.jpg", W / 2, 92, 130, 130)
     draw = ImageDraw.Draw(canvas, "RGBA")
     mid = W / 2
 
@@ -876,12 +883,12 @@ def _rc_page_04(data: dict[str, Any]) -> Image.Image:
 
     _rc_dashed(draw, 656, "-")
 
-    _text(draw, pad_l, 692, "年度总计 TOKEN", 18, RC_MUTED, style="sans", bold=True)
+    _text(draw, pad_l, 692, "年度总计词元", 18, RC_MUTED, style="sans", bold=True)
     _text(draw, pad_r, 682, _fmt(data["tokens"]), 46, RC_INK, style="mono", bold=True, anchor="ra")
     _text(draw, pad_l, 756, "累计会话 / 消息 / 工具", 15, RC_MUTED, style="sans")
     _text(draw, pad_r, 756, f"{data['sessions']:,} / {data['messages']:,} / {data['tool_calls']:,}", 16, RC_INK, style="mono", bold=True, anchor="ra")
     _text(draw, pad_l, 796, "云端上传字节数", 15, RC_MUTED, style="sans")
-    _text(draw, pad_r, 796, "0 B", 18, RC_RED, style="mono", bold=True, anchor="ra")
+    _text(draw, pad_r, 796, "0 字节", 17, RC_RED, style="sans", bold=True, anchor="ra")
 
     _rc_stamp_rect(canvas, mid - 126, 868, "纯本地解析", "0 字节云端上传", RC_RED, angle=7)
     draw = ImageDraw.Draw(canvas, "RGBA")
@@ -901,7 +908,7 @@ def _rc_page_04(data: dict[str, Any]) -> Image.Image:
         if cx + bw <= bx2:
             draw.rectangle((_s(cx), _s(by1), _s(cx + bw), _s(by2)), fill=(*RC_INK, 235))
         cx += bw + gap
-    _text(draw, mid, 1152, f"AW-{data['year']}-{data['sessions']:05d}-{data['agent_count']:02d}A-LOCAL", 13, RC_MUTED, style="mono", anchor="ma")
+    _text(draw, mid, 1152, f"归档编码 · {data['year']}-{data['sessions']:05d}-{data['agent_count']:02d}平台-纯本地", 13, RC_MUTED, style="sans", anchor="ma")
     _text(draw, mid, 1180, "感谢坚持本地优先开发与创作。", 15, RC_INK, style="sans", bold=True, anchor="ma")
     _rc_footer(draw, pad_l, pad_r, 4, "核验封单")
     return canvas
@@ -929,8 +936,8 @@ def _bt_base(data: Mapping[str, Any], page: int, label: str) -> tuple[Image.Imag
     canvas = _load_bg("gflow_bt_studio_bg.jpg", BT_BG, veil_rgba=(242, 245, 250, 115))
     draw = ImageDraw.Draw(canvas, "RGBA")
     m = 52
-    _text(draw, m, 46, "Agent Wrapped", 24, BT_INK, style="sans", bold=True)
-    _text(draw, m + 188, 52, f"{data['year']} · {label}", 15, BT_MUTED, style="sans")
+    _text(draw, m, 46, "智能体年鉴", 24, BT_INK, style="sans", bold=True)
+    _text(draw, m + 144, 52, f"{data['year']} · {label}", 15, BT_MUTED, style="sans")
 
     draw.rounded_rectangle((_s(W - m - 144), _s(42), _s(W - m), _s(78)), radius=_s(18), fill=BT_CARD_SOLID, outline=BT_BORDER, width=_s(1))
     for i in range(4):
@@ -978,13 +985,13 @@ def _bt_page_01(data: dict[str, Any]) -> Image.Image:
     draw = ImageDraw.Draw(canvas, "RGBA")
 
     draw.rounded_rectangle((_s(m + 38), _s(144), _s(m + 196), _s(178)), radius=_s(17), fill=(239, 246, 255, 255))
-    _text(draw, m + 117, 161, f"{data['agent_count']} 个活跃 Agent", 14, BT_BLUE, style="sans", bold=True, anchor="mm")
+    _text(draw, m + 117, 161, f"{data['agent_count']} 个活跃智能体", 14, BT_BLUE, style="sans", bold=True, anchor="mm")
     draw.rounded_rectangle((_s(m + 208), _s(144), _s(m + 368), _s(178)), radius=_s(17), fill=(236, 253, 245, 255))
     _text(draw, m + 288, 161, f"缓存命中 {data['cache_pct']}%", 14, BT_EMERALD, style="sans", bold=True, anchor="mm")
 
     _text(draw, m + 38, 224, "这一年，共处理", 22, BT_MUTED, style="sans")
     _text(draw, m + 38, 266, _fmt(data["tokens"]), 112, BT_INK, style="display", bold=True)
-    _text(draw, m + 40, 396, "TOKENS", 18, BT_BLUE, style="mono", bold=True)
+    _text(draw, m + 40, 396, "全年累计词元（Token）", 16, BT_BLUE, style="sans", bold=True)
 
     draw.line((_s(m + 38), _s(452), _s(m + 470), _s(452)), fill=(241, 245, 249, 255), width=_s(2))
     _text(draw, m + 38, 478, f"主力搭档：{data['top_agent']}", 24, BT_INK, style="sans", bold=True)
@@ -1032,8 +1039,8 @@ def _bt_page_02(data: dict[str, Any]) -> Image.Image:
     _paste_asset(canvas, "gflow_bt_network_sculpture.jpg", W - m - 230, 114, 206, 206, multiply=False)
     draw = ImageDraw.Draw(canvas, "RGBA")
 
-    _text(draw, m + 36, 134, "各 Agent 协作占比", 26, BT_INK, style="sans", bold=True)
-    _text(draw, m + 36, 174, f"你的 {data['agent_count']} 支本地 AI 工作队伍，按会话次数分布", 15, BT_MUTED, style="sans")
+    _text(draw, m + 36, 134, "各智能体协作占比", 26, BT_INK, style="sans", bold=True)
+    _text(draw, m + 36, 174, f"你的 {data['agent_count']} 支本地智能工作队伍，按会话次数分布", 15, BT_MUTED, style="sans")
 
     agents = data["agents"]
     cols = [BT_BLUE, BT_INDIGO, BT_EMERALD, BT_CORAL, BT_SLATE]
@@ -1078,8 +1085,9 @@ def _bt_page_02(data: dict[str, Any]) -> Image.Image:
         _text(draw, m + 32 + pw / 2, py + 17, _fit(mod, 15, pw - 20, style="mono", bold=True), 15, pfg, style="mono", bold=True, anchor="mm")
 
     base._rounded_card_with_shadow(canvas, (rx, 700, W - m, 1258), 28, BT_CARD, BT_BORDER, shadow_alpha=15, shadow_offset=7, shadow_blur=18)
+    _paste_asset(canvas, "gflow_bt_tools_sculpture.jpg", W - m - 140, 712, 114, 114, multiply=False)
     draw = ImageDraw.Draw(canvas, "RGBA")
-    _text(draw, rx + 32, 732, "高频工具 TOP 4", 22, BT_INK, style="sans", bold=True)
+    _text(draw, rx + 32, 732, "高频工具前四", 22, BT_INK, style="sans", bold=True)
     _text(draw, rx + 32, 766, f"累计触发 {data['tool_calls']:,} 次自动工具调用", 14, BT_MUTED, style="sans")
 
     tools = data["top_tools"][:4]
@@ -1163,15 +1171,16 @@ def _bt_page_03(data: dict[str, Any]) -> Image.Image:
         _text(draw, hx1 + (mh + 0.5) * hstep, hbot + 14, f"{mh:02d}时", 12, BT_MUTED, style="sans", anchor="ma")
 
     base._rounded_card_with_shadow(canvas, (rx, 862, W - m, 1258), 28, BT_CARD, BT_BORDER, shadow_alpha=15, shadow_offset=7, shadow_blur=18)
+    _paste_asset(canvas, "gflow_bt_prism_cache.jpg", W - m - 126, 876, 102, 102, multiply=False)
     draw = ImageDraw.Draw(canvas, "RGBA")
-    _text(draw, rx + 30, 894, "Token 构成效率", 20, BT_INK, style="sans", bold=True)
+    _text(draw, rx + 30, 894, "词元构成与缓存", 20, BT_INK, style="sans", bold=True)
     draw.rounded_rectangle((_s(rx + 30), _s(932), _s(rx + 216), _s(966)), radius=_s(17), fill=(236, 253, 245, 255))
     _text(draw, rx + 123, 949, f"缓存命中 {data['cache_pct']}%", 14, BT_EMERALD, style="sans", bold=True, anchor="mm")
 
     t_parts = [
-        ("输入 Token", data["input_tokens"], BT_BLUE),
+        ("原始输入", data["input_tokens"], BT_BLUE),
         ("缓存命中", data["cached_tokens"], BT_EMERALD),
-        ("输出 Token", data["output_tokens"], BT_INDIGO),
+        ("模型输出", data["output_tokens"], BT_INDIGO),
         ("推理思考", data["reasoning_tokens"], BT_CORAL),
     ]
     bx1_t, bw_t = rx + 30, (W - m - 30) - (rx + 30)
@@ -1202,7 +1211,7 @@ def _bt_page_04(data: dict[str, Any]) -> Image.Image:
     _text(draw, m + 38, 292, _fit(data["headline"], 17, 560), 17, BT_MUTED, style="sans")
 
     chips = [
-        (f"Token {_fmt(data['tokens'])}", (239, 246, 255, 255), BT_BLUE),
+        (f"词元 {_fmt(data['tokens'])}", (239, 246, 255, 255), BT_BLUE),
         (f"{data['sessions']:,} 次会话", (238, 242, 255, 255), BT_INDIGO),
         (f"{data['active_days']} 个活跃日", (236, 253, 245, 255), BT_EMERALD),
     ]
@@ -1228,13 +1237,13 @@ def _bt_page_04(data: dict[str, Any]) -> Image.Image:
         draw.rounded_rectangle((_s(m + 30), _s(y1 + 36), _s(m + 88), _s(y1 + 94)), radius=_s(18), fill=bg_c)
         _text(draw, m + 59, y1 + 65, num, 22, col, style="mono", bold=True, anchor="mm")
         _text(draw, m + 114, y1 + 48, _fit(text, 22, 810, bold=True), 22, BT_INK, style="sans", bold=True)
-        _text(draw, m + 114, y1 + 84, "来自本地 SQLite 真实解析记录", 13, BT_FAINT, style="sans")
+        _text(draw, m + 114, y1 + 84, "来自本机数据库真实只读解析", 13, BT_FAINT, style="sans")
 
     base._rounded_card_with_shadow(canvas, (m, 1024, W - m, 1258), 28, (250, 252, 255, 240), BT_BORDER, shadow_alpha=12, shadow_offset=5, shadow_blur=14)
     draw = ImageDraw.Draw(canvas, "RGBA")
     draw.ellipse((_s(m + 34), _s(1062), _s(m + 48), _s(1076)), fill=(*BT_EMERALD, 255))
     _text(draw, m + 62, 1056, "隐私与本地优先验证", 20, BT_INK, style="sans", bold=True)
-    _text(draw, W - m - 34, 1058, "0 BYTES UPLOADED", 14, BT_EMERALD, style="mono", bold=True, anchor="ra")
+    _text(draw, W - m - 34, 1058, "零字节云端上传", 14, BT_EMERALD, style="sans", bold=True, anchor="ra")
     draw.line((_s(m + 34), _s(1106), _s(W - m - 34), _s(1106)), fill=BT_BORDER, width=_s(1))
 
     checks = [
@@ -1248,7 +1257,7 @@ def _bt_page_04(data: dict[str, Any]) -> Image.Image:
         cx = m + 34 + i * cw
         _text(draw, cx, 1134, k, 13, BT_FAINT, style="sans", bold=True)
         _text(draw, cx, 1164, v, 15, BT_INK, style="sans", bold=True)
-    _text(draw, m + 34, 1212, f"Agent Wrapped · {data['year']} 本地多 Agent 使用分析工具", 13, BT_MUTED, style="sans")
+    _text(draw, m + 34, 1212, f"智能体年鉴 · {data['year']} 本地多智能体使用分析工具", 13, BT_MUTED, style="sans")
 
     _bt_footer(draw, 4, "完 · 共 4 页全套年报")
     return canvas
@@ -1281,8 +1290,8 @@ def export_theme_strip(paths: list[Path], theme: str, output_path: Path) -> Path
     font_title = base._load_font(15, style="sans", bold=True, text="中文标题")
     font_sub = base._load_font(10, style="sans", bold=False, text="中文子标题")
     title_str = THEME_TITLES_ZH.get(theme, theme)
-    draw.text((pad_x, pad_y), f"{title_str}  ·  gflow 视觉增强四联版", font=font_title, fill=(242, 245, 248))
-    draw.text((cw - pad_x, pad_y + 8), "4 × 1080×1350 (4:5)", font=font_sub, fill=(148, 163, 184), anchor="ra")
+    draw.text((pad_x, pad_y), f"{title_str}  ·  视觉增强四联版", font=font_title, fill=(242, 245, 248))
+    draw.text((cw - pad_x, pad_y + 8), "四联 · 1080×1350 (4:5)", font=font_sub, fill=(148, 163, 184), anchor="ra")
 
     for i, p in enumerate(paths[:4]):
         x = pad_x + i * (tw + gap)
@@ -1340,8 +1349,8 @@ def _export_contact_sheet(paths_by_theme: Mapping[str, list[Path]], output_path:
     font_label = base._load_font(11, style="sans", bold=True, text="中文")
     font_page = base._load_font(9, style="sans", bold=True, text="中文")
 
-    draw.text((margin_x, margin_y), "Agent Wrapped · gflow 视觉增强三套四联全览", font=font_title, fill=(242, 245, 248))
-    draw.text((width - margin_x, margin_y + 8), "3 Styles × 4 Pages · 1080×1350", font=font_page, fill=(148, 163, 184), anchor="ra")
+    draw.text((margin_x, margin_y), "智能体年鉴 · 三套风格四联全览", font=font_title, fill=(242, 245, 248))
+    draw.text((width - margin_x, margin_y + 8), "三套风格 × 四页 · 1080×1350", font=font_page, fill=(148, 163, 184), anchor="ra")
 
     col_y = margin_y + header_h
     for col, pname in enumerate(PAGE_NAMES):
