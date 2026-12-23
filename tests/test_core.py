@@ -96,15 +96,17 @@ def test_compact_number_units_match_card_locale():
 
 
 def test_html_card_renderer_builds_offline_deck_with_zero_external_urls():
+    from datetime import datetime
     from reports.html_card_renderer import build_deck_html
     from reports.share_card_series import SH, SW, THEMES, render_card_series
 
+    local_night_ts = datetime(2026, 9, 4, 3, 42, 0).astimezone().isoformat()
     report = build_report(
         [
             {
                 "source_agent": "Codex CLI",
                 "title": "Architecture refactor",
-                "created_at": "2026-09-04T03:42:00+08:00",
+                "created_at": local_night_ts,
                 "updated_at": "",
                 "message_count": 48,
                 "total_tokens": 12_500_000,
