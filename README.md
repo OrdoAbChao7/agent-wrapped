@@ -1,10 +1,12 @@
 # Agent Wrapped
 
-Agent Wrapped 是一个本地运行、隐私优先的多 Agent 使用记录分析工具。
+Agent Wrapped 是一个本地运行、隐私优先的多 Agent 使用记录分析工具与中文 4:5 年度分享卡片生成器。
+
+![Agent Wrapped 三套四联预览](artifacts/share_cards/deck_gflow/gflow_deck_series_contact_sheet.png)
 
 当前核心流程：
 
-`本地自动发现 Agent 数据 -> 安全只读读取日志与 SQLite -> 统一事件模型解析 -> 增量保存到 SQLite -> 基础统计与会话列表展示 -> 导出 JSON / CSV / Markdown`
+`本地自动发现 Agent 数据 -> 安全只读读取日志与 SQLite -> 统一事件模型解析 -> 增量保存到 SQLite -> 基础统计与会话列表展示 -> 导出 JSON / CSV / Markdown / 3 套 × 4 页中文分享卡片`
 
 > 说明：现有视觉分享卡片、AI 人格和成就徽章模块保留在 `reports/share_card*.py`、`analysis/personality.py`、`analysis/achievements.py` 中，总览页和设置页已提供中文 4:5 分享卡片系列导出入口，一次生成三种风格、每种四页，并附带联系页预览。核心数据解析与增量索引仍保持纯本地运行。
 
@@ -97,3 +99,17 @@ pytest -q
 - 网络默认关闭，运行时不上传任何会话内容，不调用外部大模型 API。
 - 通过路径和文件类型过滤（不读取文件内容判断凭证），自动跳过 `.ssh`、浏览器 Cookie/缓存目录、密码管理器目录、符号链接，以及文件名/路径包含 `token`、`secret`、`credential`、`password`、`private_key` 等敏感标记的文件。
 - 默认只扫描已确认的 Agent 数据目录，不扫描整个用户主目录，并在界面中展示本次扫描目录与排除目录。
+
+## 自建 Agent / Harness 接入协议（`agent-wrapped/v1`）
+
+任何自建 Agent 或 Harness 框架只需将 JSONL 日志写入 `~/.agent-wrapped/logs/*.jsonl`（或通过 `AGENT_WRAPPED_LOGS_DIR` / `--path` 指定），即可零改代码被准确识别：
+
+```jsonl
+{"schema":"agent-wrapped/v1","type":"session","agent":"MyHarness","session_id":"s1","title":"Build","project_path":"/repo","model":"gpt-5","timestamp":"2026-08-01T10:00:00Z"}
+{"schema":"agent-wrapped/v1","type":"turn","session_id":"s1","role":"user","content":"Fix bug","timestamp":"2026-08-01T10:00:01Z"}
+{"schema":"agent-wrapped/v1","type":"turn","session_id":"s1","role":"assistant","content":"Done","usage":{"input_tokens":1200,"cached_input_tokens":800,"output_tokens":150,"reasoning_tokens":20,"total_tokens":2150},"tool_calls":[{"tool_name":"shell","success":true}],"timestamp":"2026-08-01T10:00:03Z"}
+```
+
+## 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源。
