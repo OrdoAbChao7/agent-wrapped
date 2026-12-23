@@ -178,17 +178,26 @@ def build_report(conversations: Iterable[dict], year: int | None = None) -> dict
     total_tool_calls = 0
     late_night = 0
     max_tokens = 0
+    max_tokens_agent = ""
+    max_messages_session = 0
+    latest_night_min = -1
+    latest_night_time = ""
     longest_title = ""
     first: tuple[datetime, str] | None = None
     for row in rows:
         token = int(row.get("total_tokens", 0) or 0)
+        msg_c = int(row.get("message_count", 0) or 0)
         total_tokens += token
-        total_messages += int(row.get("message_count", 0) or 0)
+        total_messages += msg_c
         total_tool_calls += int(row.get("tool_calls", row.get("tool_call_count", 0)) or 0)
-        max_tokens = max(max_tokens, token)
+        agent = row.get("source_agent", "Other / Generic")
+        if token >= max_tokens:
+            max_tokens = token
+            max_tokens_agent = agent
+        if msg_c > max_messages_session:
+            max_messages_session = msg_c
         if len(row.get("title", "")) > len(longest_title):
             longest_title = row.get("title", "")
-        agent = row.get("source_agent", "Other / Generic")
         tokens[agent] += token
         dt = _date(row.get("created_at", "")) or _date(row.get("updated_at", ""))
         if dt:
@@ -198,6 +207,10 @@ def build_report(conversations: Iterable[dict], year: int | None = None) -> dict
             dates[dt.date().isoformat()] += 1
             if dt.hour < 6:
                 late_night += 1
+                mins = dt.hour * 60 + dt.minute
+                if mins > latest_night_min:
+                    latest_night_min = mins
+                    latest_night_time = dt.strftime("%H:%M")
             if first is None or dt < first[0]:
                 first = (dt, agent)
         topic, _ = classify(f"{row.get('title', '')}\n{row.get('input_text', '')[:2000]}")
@@ -237,6 +250,9 @@ def build_report(conversations: Iterable[dict], year: int | None = None) -> dict
         "late_night_count": late_night,
         "late_night_ratio": late_night / len(rows) if rows else 0,
         "max_tokens": max_tokens,
+        "max_tokens_agent": max_tokens_agent,
+        "max_messages_session": max_messages_session,
+        "latest_night_time": latest_night_time,
         "max_daily_conversations": max(dates.values(), default=0),
         "longest_streak": longest_streak,
         "busiest_date": dates.most_common(1)[0][0] if dates else "暂无",

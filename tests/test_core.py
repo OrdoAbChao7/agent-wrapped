@@ -94,3 +94,31 @@ def test_compact_number_units_match_card_locale():
     assert _fmt_compact(73_914, locale="en") == "73.9K"
     assert _fmt_compact(1_500_000_000_000, locale="en") == "1.50T"
 
+
+def test_html_card_renderer_builds_offline_deck_with_zero_external_urls():
+    from reports.html_card_renderer import build_deck_html
+
+    report = build_report(
+        [
+            {
+                "source_agent": "Codex CLI",
+                "title": "Architecture refactor",
+                "created_at": "2026-09-04T03:42:00+08:00",
+                "updated_at": "",
+                "message_count": 48,
+                "total_tokens": 12_500_000,
+                "input_tokens": 500_000,
+                "cached_input_tokens": 11_500_000,
+                "output_tokens": 500_000,
+                "tool_call_count": 32,
+                "input_text": "代码重构",
+                "project_name": "demo",
+            }
+        ]
+    )
+    html_doc = build_deck_html(report)
+    assert 'id="ed-01"' in html_doc and 'id="rc-04"' in html_doc and 'id="bt-04"' in html_doc
+    assert "https://" not in html_doc and 'src="http://' not in html_doc and "url('http://" not in html_doc
+    assert "03:42" in html_doc
+
+

@@ -8,6 +8,7 @@ from typing import Any
 
 from analysis.statistics import build_analytics, build_report
 from reports.batch_share_cards import FEATURED_THEMES, export_all_themes
+from reports.html_card_renderer import export_html_card_series
 from reports.share_card_series import export_all_card_series
 from storage.database import Database
 
@@ -238,12 +239,16 @@ def export_share_card_series(
     themes: list[str] | tuple[str, ...] | None = None,
     start_date: str | None = None,
     end_date: str | None = None,
+    engine: str = "auto",
 ) -> dict[str, list[Path]]:
-    """Export the four-page Chinese share-card series for each visual theme."""
+    """Export the four-page Chinese share-card series for each visual theme.
+
+    Uses the local offline HTML+CSS+SVG renderer (`engine="auto"` / `"html"`) when a
+    local Chromium/Edge browser is available, and automatically falls back to the
+    zero-dependency Pillow renderer (`engine="pillow"`) on headless minimal hosts.
+    """
     report = _build_card_report(db, start_date=start_date, end_date=end_date)
-    return export_all_card_series(
-        report,
-        Path(output_dir),
-        stem=stem,
-        themes=tuple(themes or FEATURED_THEMES),
-    )
+    selected = tuple(themes or FEATURED_THEMES)
+    if engine == "pillow":
+        return export_all_card_series(report, Path(output_dir), stem=stem, themes=selected)
+    return export_html_card_series(report, Path(output_dir), stem=stem, themes=selected)
