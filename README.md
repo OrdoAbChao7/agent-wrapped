@@ -10,47 +10,52 @@ Agent Wrapped 是一个本地运行、隐私优先的多 Agent 使用记录分�
 
 > 说明：现有视觉分享卡片、AI 人格和成就徽章模块保留在 `reports/share_card*.py`、`analysis/personality.py`、`analysis/achievements.py` 中，总览页和设置页已提供中文 4:5 分享卡片系列导出入口，一次生成三种风格、每种四页，并附带联系页预览。核心数据解析与增量索引仍保持纯本地运行。
 
-## 快速开始
+## 30 秒开箱即用（3 种最简方式）
 
-需要 **Python 3.11+**（支持 Windows / macOS / Linux）。
+支持 **Windows / macOS / Linux**（需要 Python 3.11+ 或 `uv`）。
 
-### 推荐方式：使用 `uv`（自动锁定 Python 与依赖版本，跨机零环境报错）
+### 方式 1：零克隆，一行命令直接生成报告与 12 张中文卡片（最推荐）
+
+装过 [uv](https://docs.astral.sh/uv/) 的电脑，**不需要 `git clone`**，直接复制这一行就能跑：
+
+```bash
+uvx --from git+https://github.com/OrdoAbChao7/agent-wrapped agent-wrapped
+```
+
+> 自动发现本机 Agent 日志 → 确认目录 → 只读增量扫描 → 输出统计 → 自动导出 JSON / CSV / Markdown + 3 套 × 4 页中文分享卡片到 `./agent-wrapped-output` 并打开文件夹。
+
+想直接开桌面图形界面：
+
+```bash
+uvx --from git+https://github.com/OrdoAbChao7/agent-wrapped agent-wrapped-gui
+```
+
+### 方式 2：下载代码，双击启动（不用敲命令）
+
+下载并解压仓库（或 `git clone https://github.com/OrdoAbChao7/agent-wrapped.git`）后：
+- **Windows**：直接双击 [start.bat](start.bat)
+- **macOS**：直接双击 [start.command](start.command)（Linux 可运行 `bash start.command`）
+
+首次运行会自动创建独立虚拟环境并装好依赖，按一下回车即可开始扫描出卡。
+
+### 方式 3：开发者命令行模式（`uv` 或 `pip`）
 
 ```bash
 uv sync
-uv run python cli.py doctor       # 环境自检（Python / Pillow / zstandard / 字体 / 数据库权限）
-uv run python app.py              # 启动桌面界面
+uv run python cli.py wrap                      # 一键全流程（默认）
+uv run python cli.py doctor                    # 1 秒环境自检
+uv run python cli.py discover                  # 仅预览发现的目录
+uv run python cli.py probe <未知文件或目录>      # 脱敏结构嗅探（不输出正文）
+uv run python cli.py eval                      # 四维迁移与识别准确率评测
+uv run python app.py                           # 启动桌面 GUI
 ```
 
-无图形界面（如 WSL / Linux 服务器 / 缺少 `tkinter`）可直接用命令行：
+无 `uv` 时使用标准 `venv + pip`：
 
 ```bash
-uv run python cli.py discover
-uv run python cli.py scan --yes
-uv run python cli.py stats
-uv run python cli.py export --out ./exports --format all
-uv run python cli.py probe <未知文件或目录>   # 脱敏结构嗅探（不输出正文）
-uv run python cli.py eval                    # 四维迁移与识别准确率评测套件
-```
-
-### 传统 `venv + pip` 方式
-
-Windows：
-
-```powershell
 python -m venv .venv
-.venv\Scripts\python -m pip install -e ".[dev]"
-.venv\Scripts\python cli.py doctor
-.venv\Scripts\python app.py
-```
-
-macOS / Linux：
-
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -e ".[dev]"
-.venv/bin/python cli.py doctor
-.venv/bin/python app.py
+# Windows: .venv\Scripts\python -m pip install -e ".[dev]" && .venv\Scripts\python cli.py wrap
+# macOS/Linux: .venv/bin/python -m pip install -e ".[dev]" && .venv/bin/python cli.py wrap
 ```
 
 > 提示：Linux 下如需中文卡片清晰渲染建议安装 `sudo apt install fonts-noto-cjk`；如需桌面界面建议安装 `sudo apt install python3-tk`。也可将自定义中文字体放入 `assets/fonts/` 目录，程序会自动优先加载。

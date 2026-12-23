@@ -6,6 +6,12 @@ agent_wrapped.db-wal
 agent_wrapped.db-shm
 agent_wrapped_share.png
 artifacts/real_local_run/
+agent-wrapped-output/
+exports/
+dist/
+build/
+*.egg-info/
+.venv/
 _render_density_demo.py
 artifacts/share_cards/annual_story_preview/
 artifacts/share_cards/density_revision_*/

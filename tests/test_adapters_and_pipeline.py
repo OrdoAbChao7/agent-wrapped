@@ -882,3 +882,32 @@ def test_migration_eval_dimensions_1_to_3(tmp_path):
 
     d3 = eval_dim3_cross_platform_and_privacy(tmp_path / "d3")
     assert d3["passed"] is True
+
+
+def test_cli_one_step_wrap_end_to_end(tmp_path):
+    import cli
+
+    sample_dir = tmp_path / "logs"
+    sample_dir.mkdir()
+    (sample_dir / "claude.jsonl").write_text((FIXTURES / "claude_session.jsonl").read_text(encoding="utf-8"), encoding="utf-8")
+    db_file = tmp_path / "wrap.db"
+    out_dir = tmp_path / "wrapped_out"
+
+    rc = cli.main(
+        [
+            "--db",
+            str(db_file),
+            "wrap",
+            "--path",
+            str(sample_dir),
+            "--out",
+            str(out_dir),
+            "--yes",
+            "--no-open",
+        ]
+    )
+    assert rc == 0
+    assert (out_dir / "agent_wrapped_report.json").exists()
+    assert (out_dir / "agent_wrapped_sessions.csv").exists()
+    assert (out_dir / "agent_wrapped_report.md").exists()
+    assert (out_dir / "cards" / "agent_wrapped_share_series_contact_sheet.png").exists()

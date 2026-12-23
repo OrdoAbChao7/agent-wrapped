@@ -1,6 +1,7 @@
 """Headless cross-platform CLI for Agent Wrapped (no tkinter / GUI required).
 
 Usage:
+    python cli.py wrap [--out DIR] [--yes] [--no-open]
     python cli.py doctor
     python cli.py discover
     python cli.py scan [--yes] [--force] [--db PATH]
@@ -13,7 +14,9 @@ import argparse
 import importlib.util
 import json
 import os
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 if sys.version_info < (3, 11):
@@ -100,6 +103,131 @@ def cmd_discover(args: argparse.Namespace) -> int:
     for s in sources:
         status = "已纳入" if not s.skipped else "待适配/跳过"
         print(f"  [{status}] {s.agent_name:16s} | {s.file_count:5d} 文件 | {s.directory}")
+    return 0
+
+
+def _open_folder(path: Path) -> bool:
+    """Open output folder in the OS file manager (best-effort, never raises)."""
+    try:
+        resolved = path.resolve()
+        if sys.platform.startswith("win"):
+            os.startfile(str(resolved))  # type: ignore[attr-defined]
+            return True
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", str(resolved)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        subprocess.Popen(["xdg-open", str(resolved)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except Exception:
+        return False
+
+
+def _make_progress_printer(interval: float = 0.25):
+    last_t = 0.0
+    is_tty = sys.stdout.isatty()
+
+    def _cb(msg: str) -> None:
+        nonlocal last_t
+        now = time.monotonic()
+        if now - last_t < interval:
+            return
+        last_t = now
+        clipped = msg[:76]
+        if is_tty:
+            sys.stdout.write(f"\r  正在扫描: {clipped:<76}")
+            sys.stdout.flush()
+        else:
+            print(f"  正在扫描: {clipped}", flush=True)
+
+    return _cb
+
+
+def cmd_wrap(args: argparse.Namespace) -> int:
+    """One-step out-of-the-box workflow: discover -> confirm -> scan -> stats -> export cards."""
+    print("=== Agent Wrapped · 一键生成本地多 Agent 年度报告与卡片 ===")
+    print("隐私保障：所有原始日志严格只读，网络默认关闭，零数据上传。\n")
+
+    t0 = time.monotonic()
+    scanner = DiscoveryScanner(custom_paths=args.path or None, excluded=args.exclude or None)
+    sources = scanner.discover()
+    active = [s for s in sources if not s.skipped]
+    pending = [s for s in sources if s.skipped]
+
+    if not active:
+        print("未在默认位置发现已支持的本地 Agent 数据目录。")
+        if pending:
+            print("发现以下待适配平台目录（安全跳过）：")
+            for s in pending:
+                print(f"  - [{s.agent_name}] {s.directory} ({s.file_count} 文件)")
+        print("提示：可使用 `agent-wrapped wrap --path <你的日志目录>` 指定自定义目录。")
+        return 0
+
+    total_candidates = sum(s.file_count for s in active)
+    print(f"已发现 {len(active)} 个已支持目录（共 {total_candidates:,} 个候选文件）：")
+    for s in active:
+        print(f"  • [{s.agent_name:14s}] {s.file_count:5d} 文件 | {s.directory}")
+    if pending:
+        print(f"另跳过 {len(pending)} 个待适配目录（不会误解析）：" + "、".join(sorted({s.agent_name for s in pending})))
+
+    if not args.yes and sys.stdin.isatty():
+        reply = input("\n按回车开始只读扫描并生成报告卡片 [Y/n] ").strip().lower()
+        if reply in {"n", "no"}:
+            print("已取消。")
+            return 0
+
+    db_path = default_db_path(args.db)
+    db = Database(db_path)
+    try:
+        pipe = ScanPipeline(db, excluded=args.exclude or None)
+        cb = _make_progress_printer()
+        summary = pipe.scan_sources(active, force=args.force, progress=cb)
+        if sys.stdout.isatty():
+            sys.stdout.write("\r" + " " * 92 + "\r")
+            sys.stdout.flush()
+        print(
+            f"\n扫描完成（{time.monotonic() - t0:.1f}s）：解析 {summary.parsed_files + summary.partial_files} | "
+            f"增量跳过 {summary.skipped_unchanged} | 待适配 {summary.unparsed_files} | 错误 {summary.error_files}"
+        )
+
+        sessions = db.list_sessions(include_inactive=False, start_date=args.start, end_date=args.end)
+        stats = build_analytics(
+            sessions=sessions,
+            last_scanned_at=db.last_scanned_at(),
+            scan_states=db.list_scan_states(include_inactive=True),
+            start_date=args.start,
+            end_date=args.end,
+        )
+        print("\n=== 统计总览 ===")
+        print(
+            f"  会话 {stats['session_count']:,} 次  |  消息 {stats['message_count']:,} 条  |  "
+            f"工具 {stats['tool_call_count']:,} 次  |  活跃 {stats['active_days']:,} 天  |  "
+            f"Token 总量 {stats['total_tokens']:,}"
+        )
+        for row in stats.get("agent_comparison", []):
+            print(
+                f"    - {row['agent']:16s} | 会话 {row['session_count']:5,} | "
+                f"工具 {row['tool_call_count']:7,} | Token {row['total_tokens']:,}"
+            )
+
+        out_dir = Path(args.out).expanduser()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        export_json(db, out_dir / "agent_wrapped_report.json")
+        export_csv(db, out_dir / "agent_wrapped_sessions.csv")
+        export_markdown(db, out_dir / "agent_wrapped_report.md")
+
+        cards_dir = out_dir / "cards"
+        if not args.no_cards:
+            print("\n正在生成 3 套风格 × 4 页中文 4:5 分享卡片…", flush=True)
+            cards = export_share_card_series(db, cards_dir, start_date=args.start, end_date=args.end)
+            card_cnt = sum(len(v) for v in cards.values())
+            print(f"已完成！共导出 {card_cnt} 张卡片 + 全览图 + JSON/CSV/Markdown -> {out_dir.resolve()}")
+        else:
+            print(f"\n已完成！已导出 JSON/CSV/Markdown -> {out_dir.resolve()}")
+
+        if not args.no_open and sys.stdout.isatty():
+            _open_folder(cards_dir if (not args.no_cards and cards_dir.exists()) else out_dir)
+    finally:
+        db.close()
     return 0
 
 
@@ -254,7 +382,19 @@ def build_parser() -> argparse.ArgumentParser:
         description="Agent Wrapped · 本地只读多 Agent 使用记录分析工具（无 GUI 依赖 CLI）",
     )
     parser.add_argument("--db", default=None, help="指定 SQLite 数据库路径")
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command", required=False)
+
+    p_wrap = sub.add_parser("wrap", help="一键开箱即用：自动发现 → 增量扫描 → 汇总统计 → 导出报告与 12 张中文卡片")
+    p_wrap.add_argument("--out", default="agent-wrapped-output", help="输出目录（默认 ./agent-wrapped-output）")
+    p_wrap.add_argument("--path", action="append", help="额外自定义目录（可多次传入）")
+    p_wrap.add_argument("--exclude", action="append", help="排除目录（可多次传入）")
+    p_wrap.add_argument("--start", default=None, help="开始日期 YYYY-MM-DD")
+    p_wrap.add_argument("--end", default=None, help="结束日期 YYYY-MM-DD")
+    p_wrap.add_argument("--force", action="store_true", help="忽略增量缓存，强制重扫")
+    p_wrap.add_argument("-y", "--yes", action="store_true", help="跳过确认直接开始")
+    p_wrap.add_argument("--no-cards", action="store_true", help="仅导出 JSON/CSV/Markdown，不渲染图片卡片")
+    p_wrap.add_argument("--no-open", action="store_true", help="完成后不自动打开输出文件夹")
+    p_wrap.set_defaults(func=cmd_wrap)
 
     p_doc = sub.add_parser("doctor", help="检查 Python、依赖、字体与写入权限")
     p_doc.add_argument("--json", action="store_true", help="以 JSON 输出自检结果")
@@ -302,6 +442,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if not getattr(args, "command", None):
+        # Running `agent-wrapped` with no subcommand defaults to one-step `wrap`!
+        args = parser.parse_args(["wrap"])
     return int(args.func(args))
 
 
