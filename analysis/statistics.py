@@ -229,6 +229,7 @@ def build_report(conversations: Iterable[dict], year: int | None = None) -> dict
         "agents": dict(agents),
         "tokens_by_agent": dict(tokens),
         "monthly": dict(sorted(monthly.items())),
+        "daily_counts": dict(sorted(dates.items())),
         "weekdays": dict(weekdays),
         "hours": dict(sorted(hours.items())),
         "topics": dict(topic_counts),

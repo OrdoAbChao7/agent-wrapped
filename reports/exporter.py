@@ -197,8 +197,8 @@ def _build_card_report(
     )
     legacy = build_report(sessions)
     report: dict[str, Any] = {**legacy, **analytics}
-    report["top_tools"] = db.top_tools(limit=6)
-    report["top_models"] = db.top_models(limit=6)
+    report["top_tools"] = db.top_tools(limit=8)
+    report["top_models"] = db.top_models(limit=8)
     return report
 
 
