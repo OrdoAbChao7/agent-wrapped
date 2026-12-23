@@ -23,6 +23,7 @@ from typing import Any, Mapping
 
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
+from . import art_components as art
 from . import share_card_new as base
 
 PAGE_NAMES = ("overview", "agents", "rhythm", "workbench")
@@ -1018,12 +1019,15 @@ def _ed_page_01(data: dict[str, Any]) -> Image.Image:
         draw.line((_s(x1 + 20), _s(y1 + 138), _s(x1 + cw - 20), _s(y1 + 138)), fill=(*ED_RULE, 200), width=_s(1))
         _text(draw, x1 + 20, y1 + 150, _fit(sub, 13, cw - 40), 13, ED_MUTED, style="sans")
 
-    # Persona Tag Ribbon + Swiss Risograph Stamp (y=976..1112)
-    draw.rectangle((_s(m), _s(976), _s(W - m), _s(1112)), fill=(248, 245, 238, 235), outline=(*ED_INK, 220), width=_s(1.5))
-    _paste_asset(canvas, "motif_swiss_editorial.jpg", W - m - 126, 984, 114, 114, multiply=True)
+    # Swiss Bauhaus geometric divider ribbon separating KPI grid and Persona tags
+    art.draw_ed_bauhaus_ribbon(draw, m, 956, uw, 18)
+
+    # Persona Tag Ribbon + Swiss Risograph Stamp (y=984..1116)
+    draw.rectangle((_s(m), _s(984), _s(W - m), _s(1116)), fill=(248, 245, 238, 235), outline=(*ED_INK, 220), width=_s(1.5))
+    _paste_asset(canvas, "motif_swiss_editorial.jpg", W - m - 126, 992, 114, 114, multiply=True)
     draw = ImageDraw.Draw(canvas, "RGBA")
-    _text(draw, m + 22, 992, "年度画像关键词", 13, ED_VERMILION, style="sans", bold=True)
-    _text(draw, m + 154, 992, f"·  {data['personality']}", 13, ED_INK, style="sans", bold=True)
+    _text(draw, m + 22, 998, "年度画像关键词", 13, ED_VERMILION, style="sans", bold=True)
+    _text(draw, m + 154, 998, f"·  {data['personality']}", 13, ED_INK, style="sans", bold=True)
     tag_palette = [
         ((246, 226, 219, 255), ED_VERMILION, (*ED_VERMILION, 200)),
         ((224, 234, 248, 255), ED_COBALT, (*ED_COBALT, 200)),
@@ -1032,8 +1036,8 @@ def _ed_page_01(data: dict[str, Any]) -> Image.Image:
         ((236, 232, 224, 255), ED_INK, (*ED_INK, 180)),
         ((246, 226, 219, 255), ED_VERMILION, (*ED_VERMILION, 200)),
     ]
-    _draw_tag_pills(draw, m + 22, 1022, uw - 164, data["tags"], tag_palette, font_size=13, pill_h=30, radius=0, gap_x=8, gap_y=8, max_rows=2)
-    _text(draw, m + 22, 1072, _fit(data["headline"], 13, uw - 164), 13, ED_MUTED, style="sans")
+    _draw_tag_pills(draw, m + 22, 1028, uw - 164, data["tags"], tag_palette, font_size=13, pill_h=30, radius=0, gap_x=8, gap_y=8, max_rows=2)
+    _text(draw, m + 22, 1078, _fit(data["headline"], 13, uw - 164), 13, ED_MUTED, style="sans")
 
     # 4-Chapter Story Index Strip (y=1132..1250)
     draw.line((_s(m), _s(1134), _s(W - m), _s(1134)), fill=(*ED_INK, 255), width=_s(2))
@@ -1084,9 +1088,9 @@ def _ed_page_02(data: dict[str, Any]) -> Image.Image:
     _text(draw, m + 216, 224, f"累计协作 {agents[0]['sessions']:,} 次会话 · 消耗 {top_tok} 词元" if agents else "等待首次扫描记录", 16, (226, 152, 128), style="sans", bold=True)
     _text(draw, m + 216, 260, f"共接入 {data['agent_count']} 个本地智能体  ·  总计 {data['tool_calls']:,} 次工具执行", 14, (176, 170, 160), style="sans")
 
-    # Small framed risograph motif on right of banner
-    draw.rectangle((_s(W - m - 202), _s(124), _s(W - m - 18), _s(310)), fill=(*ED_PAPER, 255))
-    _paste_asset(canvas, "motif_swiss_agents.jpg", W - m - 196, 130, 172, 172, multiply=True)
+    # Right side of dark banner: Live Multi-Agent Bauhaus Orbital Constellation!
+    draw.rectangle((_s(W - m - 216), _s(122), _s(W - m - 16), _s(312)), fill=(*ED_PAPER, 255))
+    art.draw_ed_orbital_constellation(canvas, W - m - 116, 217, 74, agents)
     draw = ImageDraw.Draw(canvas, "RGBA")
 
     # 5-Platform Distribution Table (y=344..720)
@@ -1195,8 +1199,19 @@ def _ed_page_03(data: dict[str, Any]) -> Image.Image:
     uw = W - 2 * m
     draw = ImageDraw.Draw(canvas, "RGBA")
 
-    # Top Dark Focus Timezone & Circadian Hero Band (y=108..312)
-    draw.rectangle((_s(m), _s(108), _s(W - m), _s(312)), fill=(*ED_OBSIDIAN, 255))
+    # Top Dark Astronomical Bauhaus Hero Band (y=108..312) using bespoke scene_editorial_rhythm.jpg!
+    _paste_cover_panel(
+        canvas,
+        "scene_editorial_rhythm.jpg",
+        (m, 108, W - m, 312),
+        radius=0,
+        fallback_rgb=ED_OBSIDIAN,
+        left_scrim_rgb=ED_OBSIDIAN,
+        left_scrim_alpha=195,
+        shadow=True,
+        border_rgba=(*ED_INK, 255),
+    )
+    draw = ImageDraw.Draw(canvas, "RGBA")
     draw.rectangle((_s(m), _s(108), _s(m + 8), _s(312)), fill=(*ED_COBALT, 255))
 
     _text(draw, m + 30, 128, "卷三 · 个人专注时区与活跃热力", 13, ED_OCHRE, style="sans", bold=True)
@@ -1204,24 +1219,19 @@ def _ed_page_03(data: dict[str, Any]) -> Image.Image:
     _text(draw, m + 30, 248, f"最常发力：{data['peak_weekday_zh']}  ·  最长连击 {data['longest_streak'] or data['active_days']} 天", 14, (206, 200, 190), style="sans", bold=True)
     _text(draw, m + 30, 276, f"最忙一日：{data['busiest_date'] or '—'}（单日 {data['max_daily']:,} 次对话）", 13, ED_VERMILION, style="sans", bold=True)
 
-    # Middle: Day / Evening / Night 3-segment breakdown
-    cx_mid = m + 372
-    draw.line((_s(cx_mid - 20), _s(128), _s(cx_mid - 20), _s(292)), fill=(62, 60, 56, 255), width=_s(1))
-    _text(draw, cx_mid, 130, "昼夜精力分配", 14, ED_CREAM, style="sans", bold=True)
+    # Middle: Day / Evening / Night 3-segment breakdown in dark frosted box
+    cx_mid = m + 370
+    draw.rectangle((_s(cx_mid - 14), _s(122), _s(cx_mid + 334), _s(298)), fill=(20, 20, 18, 210), outline=(80, 76, 68, 180), width=_s(1))
+    _text(draw, cx_mid, 132, "昼夜精力分配", 14, ED_CREAM, style="sans", bold=True)
     circ_cols = [ED_OCHRE, ED_VERMILION, ED_COBALT]
     for i, (clbl, ccnt, cpct) in enumerate(data["circadian"]):
         cy = 166 + i * 42
         col = circ_cols[i]
         _text(draw, cx_mid, cy, clbl, 13, (200, 194, 184), style="sans")
-        _text(draw, cx_mid + 340, cy, f"{cpct}% ({ccnt:,})", 13, col, style="mono", bold=True, anchor="ra")
-        bw = max(6, int(340 * cpct / 100)) if cpct > 0 else 4
-        draw.rectangle((_s(cx_mid), _s(cy + 21), _s(cx_mid + 340), _s(cy + 28)), fill=(52, 50, 46, 255))
+        _text(draw, cx_mid + 320, cy, f"{cpct}% ({ccnt:,})", 13, col, style="mono", bold=True, anchor="ra")
+        bw = max(6, int(320 * cpct / 100)) if cpct > 0 else 4
+        draw.rectangle((_s(cx_mid), _s(cy + 21), _s(cx_mid + 320), _s(cy + 28)), fill=(52, 50, 46, 255))
         draw.rectangle((_s(cx_mid), _s(cy + 21), _s(cx_mid + bw), _s(cy + 28)), fill=(*col, 255))
-
-    # Right dial art box
-    draw.rectangle((_s(W - m - 190), _s(124), _s(W - m - 18), _s(296)), fill=(*ED_PAPER, 255))
-    _paste_asset(canvas, "motif_swiss_rhythm.jpg", W - m - 184, 130, 160, 160, multiply=True)
-    draw = ImageDraw.Draw(canvas, "RGBA")
 
     # GitHub-Style Annual Activity Heatmap (y=328..568)
     draw.rectangle((_s(m), _s(328), _s(W - m), _s(568)), fill=ED_PANEL, outline=(*ED_RULE, 255), width=_s(1))
@@ -1262,25 +1272,27 @@ def _ed_page_03(data: dict[str, Any]) -> Image.Image:
     _text(draw, W - m - 20, 602, f"最忙：{data['peak_weekday_zh']}", 12, ED_COBALT, style="sans", bold=True, anchor="ra")
     _draw_weekday_bars(draw, rx + 16, 638, rw - 32, 184, data["weekdays"], peak_rgb=ED_COBALT, bar_rgb=ED_INK, empty_rgb=ED_RULE, label_rgb=ED_MUTED, radius=0)
 
-    # 24-Hour Circadian Strip (y=856..1034)
+    # 24-Hour Circadian Strip + Swiss Polar Nightingale Rose Clock (y=856..1034)
     draw.rectangle((_s(m), _s(856), _s(W - m), _s(1034)), fill=ED_PANEL, outline=(*ED_RULE, 255), width=_s(1))
-    _text(draw, m + 20, 870, "24 小时昼夜波形", 15, ED_INK, style="sans", bold=True)
-    _text(draw, W - m - 20, 872, f"高峰时段 {data['peak_hour']:02d}:00  ·  灰色带为深夜/晚间", 12, ED_MUTED, style="sans", anchor="ra")
+    _text(draw, m + 20, 870, "24 小时昼夜波形与极坐标玫瑰钟", 15, ED_INK, style="sans", bold=True)
+    _text(draw, W - m - 208, 872, f"高峰 {data['peak_hour']:02d}:00", 12, ED_COBALT, style="sans", bold=True, anchor="ra")
     hvals = data["hourly"]
     hpeak = max(hvals) or 1
-    hx1, hx2 = m + 20, W - m - 20
+    hx1, hx2 = m + 20, W - m - 206
     htop, hbot = 906, 998
     hstep = (hx2 - hx1) / 24
     draw.rectangle((_s(hx1), _s(htop), _s(hx1 + 6 * hstep), _s(hbot)), fill=(228, 224, 216, 255))
     draw.rectangle((_s(hx1 + 19 * hstep), _s(htop), _s(hx2), _s(hbot)), fill=(228, 224, 216, 255))
     for hi, hv in enumerate(hvals):
-        bx1 = hx1 + hi * hstep + 3
-        bx2 = hx1 + (hi + 1) * hstep - 3
+        bx1 = hx1 + hi * hstep + 2.5
+        bx2 = hx1 + (hi + 1) * hstep - 2.5
         bh = max(4, int((hbot - htop) * (hv / hpeak))) if hv > 0 else 3
         col = ED_COBALT if hi == data["peak_hour"] else (ED_INK if hv > 0 else ED_RULE)
         draw.rectangle((_s(bx1), _s(hbot - bh), _s(bx2), _s(hbot)), fill=(*col, 245))
-    for mh in (0, 3, 6, 9, 12, 15, 18, 21, 23):
+    for mh in (0, 6, 12, 18, 23):
         _text(draw, hx1 + (mh + 0.5) * hstep, hbot + 8, f"{mh:02d}时", 11, ED_MUTED, style="sans", anchor="ma")
+    art.draw_ed_polar_clock_rose(canvas, W - m - 100, 946, 62, hvals, data["peak_hour"])
+    draw = ImageDraw.Draw(canvas, "RGBA")
 
     # Token Composition & Cache Savings Card (y=1050..1250)
     draw.rectangle((_s(m), _s(1050), _s(W - m), _s(1250)), fill=(248, 245, 238, 240), outline=(*ED_INK, 235), width=_s(1.5))
@@ -1310,10 +1322,10 @@ def _ed_page_04(data: dict[str, Any]) -> Image.Image:
     m = 62
     uw = W - 2 * m
 
-    # Top Dark Persona & SSS Rank Hero Banner (y=108..366)
+    # Top Dark Persona & SSS Rank Hero Banner (y=108..366) using bespoke scene_editorial_finale.jpg!
     _paste_cover_panel(
         canvas,
-        "scene_editorial_hero.jpg",
+        "scene_editorial_finale.jpg",
         (m, 108, W - m, 366),
         radius=0,
         fallback_rgb=ED_OBSIDIAN,
@@ -1382,11 +1394,11 @@ def _ed_page_04(data: dict[str, Any]) -> Image.Image:
         draw.line((_s(bx + 16), _s(by + 84), _s(bx + bw - 16), _s(by + 84)), fill=(*ED_RULE, 180), width=_s(1))
         _text(draw, bx + 16, by + 96, _fit(bsub, 12, bw - 32, bold=True), 12, ED_MUTED, style="sans", bold=True)
 
-    # Closing Archive Colophon Box + Red Seal + Risograph Compass Art (y=910..1250)
+    # Closing Archive Colophon Box + Serrated Wax Rank Crest + Risograph Compass Art (y=910..1250)
     box_top, box_bot = 910, 1250
     draw.rectangle((_s(m), _s(box_top), _s(W - m), _s(box_bot)), fill=(248, 245, 238, 240), outline=(*ED_INK, 255), width=_s(2))
-    _paste_asset(canvas, "gflow_ed_closing_art.jpg", W - m - 266, box_top + 22, 244, 244, multiply=True)
-    _paste_asset(canvas, "gflow_ed_red_seal.jpg", W - m - 394, box_top + 110, 118, 118, multiply=True)
+    _paste_asset(canvas, "gflow_ed_closing_art.jpg", W - m - 252, box_top + 26, 228, 228, multiply=True)
+    art.draw_ed_wax_seal_crest(canvas, W - m - 332, box_top + 150, 62, data["rank_code"], data["year"])
     draw = ImageDraw.Draw(canvas, "RGBA")
 
     _text(draw, m + 30, box_top + 26, "年度归档声明 · 本地离线核验", 13, ED_VERMILION, style="sans", bold=True)
@@ -1534,7 +1546,9 @@ def _rc_page_01(data: dict[str, Any]) -> Image.Image:
     draw.rectangle((_s(pad_l), _s(516), _s(pad_r), _s(558)), fill=(242, 237, 228, 255), outline=(214, 208, 196, 255), width=_s(1))
     _text(draw, mid, 537, f"规模换算：{_fit(data['analogy_line'], 14, uw - 90, bold=True)}", 14, RC_INK, style="sans", bold=True, anchor="mm")
 
-    _rc_dashed(draw, 574, "-")
+    # Banknote Guilloche Security Wave Divider below analogy strip
+    art.draw_rc_guilloche_band(canvas, pad_l, 566, uw, 28, ink_rgb=RC_INK, accent_rgb=RC_RED)
+    draw = ImageDraw.Draw(canvas, "RGBA")
 
     # Dense 2-Column 6-Item Ledger Grid (y=600..978)
     items = [
@@ -1720,21 +1734,24 @@ def _rc_page_03(data: dict[str, Any]) -> Image.Image:
 
     _rc_dashed(draw, 704, "-")
 
-    # 24H Circadian Thermal Strip (y=728..860)
-    _text(draw, pad_l, 728, "24 小时热敏节律带", 14, RC_INK, style="sans", bold=True)
-    _text(draw, pad_r, 729, f"高峰时刻 {data['peak_hour']:02d}:00", 12, RC_BLUE, style="sans", bold=True, anchor="ra")
+    # 24H Circadian Thermal Strip + Engraved Astrolabe 24H Dial (y=728..864)
+    _text(draw, pad_l, 728, "24 小时热敏节律带与星盘表", 14, RC_INK, style="sans", bold=True)
+    _text(draw, pad_r - 178, 729, f"高峰 {data['peak_hour']:02d}:00", 12, RC_BLUE, style="sans", bold=True, anchor="ra")
     hvals = data["hourly"]
     hpeak = max(hvals) or 1
     htop, hbot = 762, 834
-    hstep = uw / 24
+    h_w = uw - 180
+    hstep = h_w / 24
     for hi, hv in enumerate(hvals):
-        bx1 = pad_l + hi * hstep + 3
-        bx2 = pad_l + (hi + 1) * hstep - 3
+        bx1 = pad_l + hi * hstep + 2.5
+        bx2 = pad_l + (hi + 1) * hstep - 2.5
         bh = max(4, int((hbot - htop) * (hv / hpeak))) if hv > 0 else 3
         col = RC_BLUE if hi == data["peak_hour"] else RC_INK
         draw.rectangle((_s(bx1), _s(hbot - bh), _s(bx2), _s(hbot)), fill=(*col, 225))
     for mh in (0, 6, 12, 18, 23):
         _text(draw, pad_l + (mh + 0.5) * hstep, hbot + 8, f"{mh:02d}时", 11, RC_MUTED, style="sans", anchor="ma")
+    art.draw_rc_astrolabe_dial(canvas, pad_r - 78, 792, 56, hvals, data["peak_hour"])
+    draw = ImageDraw.Draw(canvas, "RGBA")
 
     _rc_dashed(draw, 872, "=")
 
@@ -1828,17 +1845,29 @@ def _rc_page_04(data: dict[str, Any]) -> Image.Image:
     _text(draw, pad_l, 850, "年度规模折合", 13, RC_MUTED, style="sans")
     _text(draw, pad_r, 850, _fit(data["analogy_line"], 13, 520, bold=True), 13, RC_BLUE, style="sans", bold=True, anchor="ra")
 
-    _rc_stamp_rect(canvas, mid - 114, 892, "纯本地解析", "0 字节云端上传", RC_RED, angle=6)
+    _rc_stamp_rect(canvas, pad_l + 68, 886, "纯本地解析", "0 字节云端上传", RC_RED, angle=6)
+    art.draw_rc_postmark_stamp(canvas, pad_r - 278, 876, data["year"], data["agent_count"], RC_BLUE)
     draw = ImageDraw.Draw(canvas, "RGBA")
 
-    # Tear Line & Barcode (y=1016..1216)
-    tear_y = 1014
+    # Tear Line & Perforated Commemorative Data-Matrix Stub + Mini Barcode (y=1008..1224)
+    tear_y = 1004
     _text(draw, pad_l, tear_y - 2, "沿线裁切", 11, RC_FAINT, style="sans", bold=True)
     for dx in range(int(pad_l + 56), int(pad_r), 14):
         draw.line((_s(dx), _s(tear_y + 6), _s(dx + 7), _s(tear_y + 6)), fill=(*RC_FAINT, 210), width=_s(1))
 
+    art.draw_rc_archival_qr_stub(
+        draw,
+        pad_l,
+        1030,
+        uw,
+        96,
+        data["tokens"] + data["sessions"],
+        f"ARC-{data['year']}-{data['sessions']:05d}-{data['agent_count']:02d}P-LOCAL",
+        data["rank_code"],
+    )
+
     bx1, bx2 = pad_l + 44, pad_r - 44
-    by1, by2 = 1048, 1140
+    by1, by2 = 1142, 1192
     rnd = random.Random(data["tokens"] + data["sessions"] + 2026)
     cx = bx1
     while cx < bx2 - 6:
@@ -1847,8 +1876,7 @@ def _rc_page_04(data: dict[str, Any]) -> Image.Image:
         if cx + bw <= bx2:
             draw.rectangle((_s(cx), _s(by1), _s(cx + bw), _s(by2)), fill=(*RC_INK, 235))
         cx += bw + gap
-    _text(draw, mid, 1156, f"归档编码 · {data['year']}-{data['sessions']:05d}-{data['agent_count']:02d}平台-{data['rank_code']}-纯本地", 13, RC_MUTED, style="sans", anchor="ma")
-    _text(draw, mid, 1188, "感谢坚持本地优先开发与创作。", 15, RC_INK, style="sans", bold=True, anchor="ma")
+    _text(draw, mid, 1204, "感谢坚持本地优先开发与创作 · 纯离线年度留档", 13, RC_INK, style="sans", bold=True, anchor="ma")
     _rc_footer(draw, pad_l, pad_r, 4, "核验封单")
     return canvas
 
@@ -1964,9 +1992,11 @@ def _bt_page_01(data: dict[str, Any]) -> Image.Image:
         draw.rounded_rectangle((_s(x1 + 22), _s(y1 + 178), _s(x1 + 22 + (tw - 44) * ratio), _s(y1 + 186)), radius=_s(4), fill=(*col, 225))
         _text(draw, x1 + 22, y1 + 204, _fit(desc, 13, tw - 44), 13, BT_MUTED, style="sans")
 
-    # Bottom Persona Tag Cloud Card + Mini 3D Ceramic Badge (y=1092..1262)
+    # Bottom Persona Tag Cloud Card + Apple Watch Triple Activity Rings (y=1092..1262)
     base._rounded_card_with_shadow(canvas, (m, 1092, W - m, 1262), 26, BT_CARD_SOLID, BT_BORDER, shadow_alpha=14, shadow_offset=6, shadow_blur=16)
-    _paste_asset(canvas, "motif_bento_ceramic.jpg", W - m - 160, 1106, 140, 140, multiply=False)
+    s_rat = (data["longest_streak"] or data["active_days"]) / max(1, data["active_days"])
+    b_rat = min(1.0, data["agent_count"] / 7.0)
+    art.draw_bt_activity_rings(canvas, W - m - 96, 1177, 62, data["cache_pct"], s_rat, b_rat)
     draw = ImageDraw.Draw(canvas, "RGBA")
     _text(draw, m + 28, 1112, "年度画像关键词", 16, BT_INK, style="sans", bold=True)
     _text(draw, m + 164, 1114, f"·  {data['personality']} · {data['rank_title']}", 14, BT_BLUE, style="sans", bold=True)
@@ -1991,22 +2021,20 @@ def _bt_page_02(data: dict[str, Any]) -> Image.Image:
     gap = 16
     uw = W - 2 * m
 
-    # Top Multi-Agent Constellation Bento Card (y=90..572)
+    # Top Multi-Agent Constellation Bento Card with Glossy Proportional Bubble Cluster (y=90..572)
     base._rounded_card_with_shadow(canvas, (m, 90, W - m, 572), 28, BT_CARD_SOLID, BT_BORDER, shadow_alpha=16, shadow_offset=8, shadow_blur=20)
-    _paste_asset(canvas, "gflow_bt_network_sculpture.jpg", W - m - 148, 100, 124, 124, multiply=False)
+    _paste_asset(canvas, "gflow_bt_network_sculpture.jpg", W - m - 142, 98, 118, 118, multiply=False)
     draw = ImageDraw.Draw(canvas, "RGBA")
 
-    _text(draw, m + 30, 116, "各智能体协作占比", 24, BT_INK, style="sans", bold=True)
+    _text(draw, m + 30, 116, "各智能体协作占比与引力气泡", 24, BT_INK, style="sans", bold=True)
     _text(draw, m + 30, 152, f"你的 {data['agent_count']} 支本地智能队伍 · 主力 {data['top_agent']} ({data['top_agent_pct']}%)", 14, BT_MUTED, style="sans")
 
     agents = data["agents"]
     cols = [BT_BLUE, BT_INDIGO, BT_EMERALD, BT_CORAL, BT_SLATE]
     tot_s = sum(a["sessions"] for a in agents) or 1
-    slices = [(a["sessions"], cols[i % len(cols)]) for i, a in enumerate(agents[:5])] or [(1, BT_BLUE)]
-    dcx, dcy = m + 180, 368
-    base._draw_donut(draw, dcx, dcy, 134, 86, slices, (255, 255, 255), gap_deg=3.0)
-    _text(draw, dcx, dcy - 16, f"{data['sessions']:,}", 38, BT_INK, style="display", bold=True, anchor="mm")
-    _text(draw, dcx, dcy + 22, "累计会话", 13, BT_MUTED, style="sans", bold=True, anchor="mm")
+    art.draw_bt_bubble_cluster(canvas, m + 186, 376, 146, agents)
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    _text(draw, m + 186, 534, f"总计 {data['sessions']:,} 次会话 · 按协作频次聚类", 12, BT_MUTED, style="sans", anchor="ma")
 
     lx = m + 356
     max_s = max((a["sessions"] for a in agents), default=1) or 1
@@ -2097,18 +2125,8 @@ def _bt_page_03(data: dict[str, Any]) -> Image.Image:
     gap = 16
     uw = W - 2 * m
 
-    # Top DARK Cosmic Focus Timezone Hero Card (y=90..314)
-    _paste_cover_panel(
-        canvas,
-        "scene_bento_aurora_mesh.jpg",
-        (m, 90, W - m, 314),
-        radius=28,
-        fallback_rgb=BT_DARK_FALLBACK,
-        left_scrim_rgb=(10, 15, 34),
-        left_scrim_alpha=155,
-        shadow=True,
-        border_rgba=(148, 163, 184, 70),
-    )
+    # Top DARK Chronometer Aurora Hero Card (y=90..314) — distinct emerald/sapphire cosmic colorway!
+    art.draw_bt_aurora_panel(canvas, (m, 90, W - m, 314), variant="chronometer", radius=28, shadow=True)
     _alpha_overlay(
         canvas,
         lambda od: (
@@ -2185,46 +2203,34 @@ def _bt_page_03(data: dict[str, Any]) -> Image.Image:
     _text(draw, rx + 24, 648, f"高峰：{data['peak_weekday_zh']}", 13, BT_INDIGO, style="sans", bold=True)
     _draw_weekday_bars(draw, rx + 20, 676, rw - 40, 184, data["weekdays"], peak_rgb=BT_INDIGO, bar_rgb=(199, 210, 254), empty_rgb=(241, 245, 249), label_rgb=BT_MUTED, radius=6)
 
-    # Bottom Split: Left 24H Circadian | Right Token Composition + Prism (y=900..1262)
+    # Bottom Split: Left 24H Radial Halo Clock | Right Smooth Bezier Token Flow Sankey (y=900..1262)
     half_w = (uw - gap) / 2
     rx2 = m + half_w + gap
-    base._rounded_card_with_shadow(canvas, (m, 900, m + half_w, 1262), 26, BT_CARD, BT_BORDER, shadow_alpha=14, shadow_offset=6, shadow_blur=16)
+    base._rounded_card_with_shadow(canvas, (m, 900, m + half_w, 1262), 26, BT_CARD_SOLID, BT_BORDER, shadow_alpha=14, shadow_offset=6, shadow_blur=16)
     draw = ImageDraw.Draw(canvas, "RGBA")
-    _text(draw, m + 26, 924, "24 小时活跃分布", 19, BT_INK, style="sans", bold=True)
-    _text(draw, m + 26, 954, f"高峰时刻 {data['peak_hour']:02d}:00", 13, BT_INDIGO, style="sans", bold=True)
-    hvals = data["hourly"]
-    hpeak = max(hvals) or 1
-    hx1, hx2 = m + 26, m + half_w - 26
-    htop, hbot = 998, 1196
-    hstep = (hx2 - hx1) / 24
-    for hi, hv in enumerate(hvals):
-        bx1 = hx1 + hi * hstep + 2
-        bx2 = hx1 + (hi + 1) * hstep - 2
-        bh = max(6, int((hbot - htop) * (hv / hpeak))) if hv > 0 else 4
-        col = BT_INDIGO if hi == data["peak_hour"] else ((199, 210, 254) if hv > 0 else (241, 245, 249))
-        draw.rounded_rectangle((_s(bx1), _s(hbot - bh), _s(bx2), _s(hbot)), radius=_s(4), fill=(*col, 255))
-    for mh in (0, 6, 12, 18, 23):
-        _text(draw, hx1 + (mh + 0.5) * hstep, hbot + 14, f"{mh:02d}时", 12, BT_MUTED, style="sans", anchor="ma")
+    _text(draw, m + 26, 922, "24 小时极光光环钟", 19, BT_INK, style="sans", bold=True)
+    _text(draw, m + 26, 950, f"日间青 · 晚间靛 · 深夜翠 · 高峰 {data['peak_hour']:02d}:00", 12, BT_MUTED, style="sans")
+    art.draw_bt_radial_halo_clock(canvas, m + half_w / 2, 1114, 112, data["hourly"], data["peak_hour"])
+    draw = ImageDraw.Draw(canvas, "RGBA")
 
     base._rounded_card_with_shadow(canvas, (rx2, 900, W - m, 1262), 26, BT_CARD_SOLID, BT_BORDER, shadow_alpha=14, shadow_offset=6, shadow_blur=16)
-    _paste_asset(canvas, "gflow_bt_prism_cache.jpg", W - m - 118, 912, 96, 96, multiply=False)
+    _paste_asset(canvas, "gflow_bt_prism_cache.jpg", W - m - 110, 910, 88, 88, multiply=False)
     draw = ImageDraw.Draw(canvas, "RGBA")
-    _text(draw, rx2 + 26, 924, "词元构成与缓存", 19, BT_INK, style="sans", bold=True)
-    draw.rounded_rectangle((_s(rx2 + 26), _s(958), _s(rx2 + 206), _s(990)), radius=_s(16), fill=(236, 253, 245, 255))
-    _text(draw, rx2 + 116, 974, f"缓存命中 {data['cache_pct']}%", 13, BT_EMERALD, style="sans", bold=True, anchor="mm")
-    t_parts = [
-        ("原始输入", data["input_tokens"], BT_BLUE),
-        ("缓存命中", data["cached_tokens"], BT_EMERALD),
-        ("模型输出", data["output_tokens"], BT_INDIGO),
-        ("推理思考", data["reasoning_tokens"], BT_CORAL),
-    ]
-    _draw_segmented_bar(draw, rx2 + 26, 1014, half_w - 52, 22, t_parts, radius=8, gap=4.0)
-    for i, (lbl, val, col) in enumerate(t_parts):
-        ly = 1060 + i * 44
-        pct = int(round(100 * val / data["tok_sum"]))
-        draw.ellipse((_s(rx2 + 26), _s(ly + 6), _s(rx2 + 38), _s(ly + 18)), fill=(*col, 255))
-        _text(draw, rx2 + 50, ly, lbl, 15, BT_INK, style="sans", bold=True)
-        _text(draw, W - m - 26, ly + 1, f"{pct}%  ·  {_fmt(val)}", 14, BT_MUTED, style="mono", bold=True, anchor="ra")
+    _text(draw, rx2 + 26, 922, "词元流向与缓存节流", 19, BT_INK, style="sans", bold=True)
+    draw.rounded_rectangle((_s(rx2 + 26), _s(954), _s(rx2 + 236), _s(984)), radius=_s(15), fill=(236, 253, 245, 255))
+    _text(draw, rx2 + 131, 969, f"缓存命中 {data['cache_pct']}% · 省 {_fmt(data['cached_tokens'])}", 12, BT_EMERALD, style="sans", bold=True, anchor="mm")
+    art.draw_bt_token_flow_ribbon(
+        canvas,
+        rx2 + 18,
+        1002,
+        half_w - 36,
+        236,
+        data["input_tokens"],
+        data["cached_tokens"],
+        data["output_tokens"],
+        data["reasoning_tokens"],
+    )
+    draw = ImageDraw.Draw(canvas, "RGBA")
 
     _bt_footer(draw, 3, "右滑查看 04 年度收官 →")
     return canvas
@@ -2236,23 +2242,12 @@ def _bt_page_04(data: dict[str, Any]) -> Image.Image:
     gap = 16
     uw = W - 2 * m
 
-    # Top DARK Cosmic Aurora Persona & SSS Rank Hero Card (y=90..374)
-    _paste_cover_panel(
-        canvas,
-        "scene_bento_aurora_mesh.jpg",
-        (m, 90, W - m, 374),
-        radius=30,
-        fallback_rgb=BT_DARK_FALLBACK,
-        left_scrim_rgb=(10, 15, 34),
-        left_scrim_alpha=155,
-        shadow=True,
-        border_rgba=(148, 163, 184, 70),
-    )
+    # Top DARK Nebula Aurora Persona Hero Card (y=90..374) — distinct violet/gold nebula colorway!
+    art.draw_bt_aurora_panel(canvas, (m, 90, W - m, 374), variant="nebula", radius=30, shadow=True)
     _alpha_overlay(
         canvas,
         lambda od: (
             od.rounded_rectangle((_s(m + 32), _s(120), _s(m + 206), _s(152)), radius=_s(16), fill=(16, 185, 129, 55), outline=(52, 211, 153, 120), width=_s(1)),
-            od.rounded_rectangle((_s(W - m - 238), _s(118), _s(W - m - 26), _s(346)), radius=_s(22), fill=(15, 23, 42, 160), outline=(125, 211, 252, 110), width=_s(1.5)),
         ),
     )
     draw = ImageDraw.Draw(canvas, "RGBA")
@@ -2273,12 +2268,9 @@ def _bt_page_04(data: dict[str, Any]) -> Image.Image:
         _text(draw, cx + cw / 2, 316, label, 14, fg_c, style="sans", bold=True, anchor="mm")
         cx += cw + 10
 
-    # Right Glowing SSS Rank Card inside Dark Hero
-    rx_box = W - m - 238
-    _text(draw, rx_box + 106, 140, "综合战力评级", 13, (125, 211, 252), style="sans", bold=True, anchor="ma")
-    _text(draw, rx_box + 106, 220, data["rank_code"], 76, (167, 243, 208), style="display", bold=True, anchor="mm")
-    _text(draw, rx_box + 106, 282, data["rank_title"], 15, BT_WHITE, style="sans", bold=True, anchor="ma")
-    _text(draw, rx_box + 106, 312, f"五维均分 {data['radar_avg']} / 100", 12, (148, 163, 184), style="mono", anchor="ma")
+    # Right Holographic Iridescent Glass SSS Rank Medallion
+    art.draw_bt_holo_rank_badge(canvas, W - m - 238, 118, 212, 228, data["rank_code"], data["rank_title"], data["radar_avg"])
+    draw = ImageDraw.Draw(canvas, "RGBA")
 
     # Mid Split: Left 5-Axis Radar Card | Right 2x3 6-Badge Achievement Wall (y=392..940)
     lw = 434
