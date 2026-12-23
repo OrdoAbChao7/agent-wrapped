@@ -22,6 +22,19 @@ if sys.version_info < (3, 11):
         "请升级 Python 或使用 `uv run agent-wrapped doctor`。"
     )
 
+
+def _ensure_utf8_stdio() -> None:
+    """Prevent UnicodeEncodeError when printing Chinese output on non-UTF-8 Windows consoles (e.g. cp1252)."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+_ensure_utf8_stdio()
+
 from adapters.registry import pending_adapters, supported_adapters
 from analysis.statistics import build_analytics
 from discovery.probe import probe_target

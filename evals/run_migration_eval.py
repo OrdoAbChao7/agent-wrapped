@@ -672,6 +672,12 @@ def format_markdown(report: dict[str, Any]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     parser = argparse.ArgumentParser(description="Run Agent Wrapped 4D migration & portability evaluation suite")
     parser.add_argument("--out", default=None, help="Optional directory to write eval_report.json and eval_report.md")
     parser.add_argument("--full-cards", action="store_true", help="Render all 3 themes x 4 pages for all 6 extreme profiles (72 pages)")
