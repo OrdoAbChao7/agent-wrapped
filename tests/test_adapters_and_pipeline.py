@@ -20,6 +20,7 @@ from adapters.copilot import GitHubCopilotAdapter
 from adapters.cursor import CursorAdapter
 from adapters.gemini_cli import GeminiCLIAdapter
 from adapters.opencode import OpenCodeAdapter
+from adapters.pi_agent import PiAgentAdapter
 from adapters.registry import default_adapters, detect_adapter
 from analysis.statistics import build_analytics
 from discovery.file_filter import is_safe_scan_target, is_sensitive, is_too_broad_root, is_within_root
@@ -735,3 +736,65 @@ def test_copilot_cli_sqlite_readonly_adapter(tmp_path):
         assert sum(u.total_tokens for u in res.usages) == 41989 + 198
     finally:
         os.chmod(db_path, stat.S_IWRITE | stat.S_IREAD)
+
+
+def test_pi_agent_jsonl_adapter_and_opencode_xdg(tmp_path, monkeypatch):
+    pi_file = tmp_path / "2026-11-30T17-12-56-295Z_pi-sess-001.jsonl"
+    pi_file.write_text(
+        '{"type":"session","version":1,"id":"pi-sess-001","timestamp":"2026-11-30T17:12:56Z","cwd":"E:/Projects/pi-demo"}\n'
+        '{"type":"model_change","id":"mc1","parentId":"pi-sess-001","timestamp":"2026-11-30T17:12:56Z","provider":"opencode-go","modelId":"deepseek-v4.1-flash"}\n'
+        '{"type":"message","id":"m1","parentId":"mc1","timestamp":"2026-11-30T17:12:57Z","message":{"role":"user","content":[{"type":"text","text":"Check build"}]}}\n'
+        '{"type":"message","id":"m2","parentId":"m1","timestamp":"2026-11-30T17:13:01Z","message":{"role":"assistant","model":"deepseek-v4.1-flash","content":[{"type":"text","text":"Running tests"},{"type":"toolCall","id":"tc-pi-1","name":"bash","arguments":{"cmd":"pytest"}}],"usage":{"input":1200,"output":80,"cacheRead":9000,"cacheWrite":0,"reasoning":20,"totalTokens":10280}}}\n'
+        '{"type":"message","id":"m3","parentId":"m2","timestamp":"2026-11-30T17:13:05Z","message":{"role":"toolResult","toolCallId":"tc-pi-1","isError":false,"content":"10 passed"}}\n',
+        encoding="utf-8",
+    )
+    adapter = PiAgentAdapter()
+    det = adapter.detect(pi_file)
+    assert det.matched is True
+    assert det.agent_name == "Pi Agent"
+
+    res = adapter.parse(pi_file)
+    assert res.status == "parsed"
+    assert len(res.sessions) == 1
+    assert res.sessions[0].session_id == "pi:pi-sess-001"
+    assert res.sessions[0].project_name == "pi-demo"
+    assert res.sessions[0].model == "deepseek-v4.1-flash"
+    assert len(res.messages) == 2
+    assert len(res.tool_calls) == 1
+    assert res.tool_calls[0].tool_name == "bash"
+    assert res.tool_calls[0].success is True
+    assert sum(u.total_tokens for u in res.usages) == 10280
+
+    # OpenCode respects XDG_DATA_HOME
+    custom_xdg = tmp_path / "custom_xdg"
+    monkeypatch.setenv("XDG_DATA_HOME", str(custom_xdg))
+    assert (custom_xdg / "opencode") in OpenCodeAdapter().data_dirs()
+
+
+def test_cross_platform_paths_fonts_and_headless_cli(tmp_path, monkeypatch):
+    import cli
+    from reports.share_card_new import font_diagnostics
+    from storage.paths import default_db_path, resource_root
+
+    assert resource_root().exists()
+    env_db = tmp_path / "env_dir" / "custom.db"
+    monkeypatch.setenv("AGENT_WRAPPED_DB", str(env_db))
+    assert default_db_path() == env_db
+
+    diag = font_diagnostics()
+    assert "platform" in diag and diag["assets_dir_exists"] is True
+
+    # Headless CLI doctor + scan + stats + export (both text and JSON modes)
+    sample_dir = tmp_path / "logs"
+    sample_dir.mkdir()
+    (sample_dir / "claude.jsonl").write_text((FIXTURES / "claude_session.jsonl").read_text(encoding="utf-8"), encoding="utf-8")
+    db_file = tmp_path / "cli_test.db"
+    out_dir = tmp_path / "cli_out"
+
+    assert cli.main(["--db", str(db_file), "doctor", "--json"]) == 0
+    assert cli.main(["--db", str(db_file), "doctor"]) == 0
+    assert cli.main(["--db", str(db_file), "scan", "--path", str(sample_dir), "--yes"]) == 0
+    assert cli.main(["--db", str(db_file), "stats", "--json"]) == 0
+    assert cli.main(["--db", str(db_file), "stats"]) == 0
+    assert cli.main(["--db", str(db_file), "export", "--out", str(out_dir), "--format", "json"]) == 0
+    assert (out_dir / "agent_wrapped_report.json").exists()

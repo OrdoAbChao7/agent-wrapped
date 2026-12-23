@@ -30,7 +30,12 @@ class OpenCodeAdapter(BaseAdapter):
 
     def data_dirs(self) -> list[Path]:
         home = Path.home()
-        dirs = [home / ".local" / "share" / "opencode"]
+        dirs: list[Path] = []
+        if os.environ.get("OPENCODE_DATA_DIR"):
+            dirs.append(Path(os.environ["OPENCODE_DATA_DIR"]).expanduser())
+        if os.environ.get("XDG_DATA_HOME"):
+            dirs.append(Path(os.environ["XDG_DATA_HOME"]).expanduser() / "opencode")
+        dirs.append(home / ".local" / "share" / "opencode")
         if sys.platform.startswith("win"):
             local = Path(os.environ.get("LOCALAPPDATA", home / "AppData/Local"))
             appdata = Path(os.environ.get("APPDATA", home / "AppData/Roaming"))

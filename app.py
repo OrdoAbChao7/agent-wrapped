@@ -1,18 +1,39 @@
 from __future__ import annotations
 
+import argparse
 import queue
+import sys
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
-import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+
+if sys.version_info < (3, 11):
+    raise SystemExit(
+        f"Agent Wrapped 需要 Python 3.11+（当前为 {sys.version.split()[0]}）。"
+        "请升级 Python 或使用 `uv run python app.py` 启动。"
+    )
+
+try:
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, ttk
+except ImportError as exc:
+    raise SystemExit(
+        "未能加载 tkinter 图形库，无法启动桌面界面。\n"
+        "- Ubuntu/Debian/WSL: sudo apt install python3-tk\n"
+        "- macOS (Homebrew):  brew install python-tk\n"
+        "- 或直接使用无界面命令行模式: python cli.py --help"
+    ) from exc
 
 from adapters.registry import pending_adapters, supported_adapters
 from analysis.statistics import build_analytics
 from discovery.scanner import DiscoveredSource, DiscoveryScanner, ScanPipeline, ScanSummary
 from reports.exporter import export_csv, export_json, export_markdown, export_share_card_series, export_share_cards
 from storage.database import Database
+from storage.paths import default_db_path
 from ui.components import format_number, format_timestamp
+
+UI_FONT = "Segoe UI" if sys.platform.startswith("win") else ("PingFang SC" if sys.platform == "darwin" else "TkDefaultFont")
+MONO_FONT = "Consolas" if sys.platform.startswith("win") else ("Menlo" if sys.platform == "darwin" else "TkFixedFont")
 
 PALETTE = {
     "bg": "#0F141D",
@@ -35,7 +56,7 @@ class AgentWrappedApp(tk.Tk):
         self.geometry("1280x840")
         self.minsize(1060, 700)
 
-        self.db = Database(Path(db_path) if db_path else Path(__file__).with_name("agent_wrapped.db"))
+        self.db = Database(default_db_path(db_path))
         self.sources: list[DiscoveredSource] = []
         self.excluded_dirs: list[str] = list(self.db.get_setting("excluded_dirs", []) or [])
         self.custom_dirs: list[str] = list(self.db.get_setting("custom_dirs", []) or [])
@@ -83,7 +104,7 @@ class AgentWrappedApp(tk.Tk):
             background=PALETTE["card"],
             foreground=PALETTE["text"],
             relief="flat",
-            font=("Segoe UI", 9, "bold"),
+            font=(UI_FONT, 9, "bold"),
         )
         style.map("Treeview", background=[("selected", "#2B3B54")], foreground=[("selected", "#FFFFFF")])
 
@@ -98,7 +119,7 @@ class AgentWrappedApp(tk.Tk):
             text="AGENT\nWRAPPED",
             bg=PALETTE["panel"],
             fg=PALETTE["accent"],
-            font=("Segoe UI", 20, "bold"),
+            font=(UI_FONT, 20, "bold"),
             justify="left",
         ).pack(anchor="w", padx=22, pady=(24, 6))
         tk.Label(
@@ -106,7 +127,7 @@ class AgentWrappedApp(tk.Tk):
             text="本地多 Agent 使用分析",
             bg=PALETTE["panel"],
             fg=PALETTE["muted"],
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
         ).pack(anchor="w", padx=22, pady=(0, 24))
 
         self.nav: dict[str, tk.Button] = {}
@@ -129,7 +150,7 @@ class AgentWrappedApp(tk.Tk):
                 fg=PALETTE["muted"],
                 activebackground=PALETTE["card"],
                 activeforeground=PALETTE["text"],
-                font=("Segoe UI", 10, "bold"),
+                font=(UI_FONT, 10, "bold"),
                 cursor="hand2",
                 command=lambda k=key: self.show_page(k),
             )
@@ -144,7 +165,7 @@ class AgentWrappedApp(tk.Tk):
             text="就绪",
             bg=PALETTE["card"],
             fg=PALETTE["accent"],
-            font=("Segoe UI", 9, "bold"),
+            font=(UI_FONT, 9, "bold"),
             padx=10,
             pady=6,
             anchor="w",
@@ -157,7 +178,7 @@ class AgentWrappedApp(tk.Tk):
             text="本地只读 · 网络关闭\n不读取凭证与 Cookie",
             bg=PALETTE["panel"],
             fg=PALETTE["muted"],
-            font=("Segoe UI", 8),
+            font=(UI_FONT, 8),
             justify="left",
         ).pack(anchor="w")
 
@@ -196,15 +217,15 @@ class AgentWrappedApp(tk.Tk):
     def header(self, title: str, subtitle: str = "") -> tk.Frame:
         top = tk.Frame(self.page, bg=PALETTE["bg"])
         top.pack(fill="x", padx=28, pady=(22, 12))
-        tk.Label(top, text=title, bg=PALETTE["bg"], fg=PALETTE["text"], font=("Segoe UI", 22, "bold")).pack(anchor="w")
+        tk.Label(top, text=title, bg=PALETTE["bg"], fg=PALETTE["text"], font=(UI_FONT, 22, "bold")).pack(anchor="w")
         if subtitle:
-            tk.Label(top, text=subtitle, bg=PALETTE["bg"], fg=PALETTE["muted"], font=("Segoe UI", 9)).pack(anchor="w", pady=(3, 0))
+            tk.Label(top, text=subtitle, bg=PALETTE["bg"], fg=PALETTE["muted"], font=(UI_FONT, 9)).pack(anchor="w", pady=(3, 0))
         return top
 
     def metric_card(self, parent: tk.Widget, label: str, value: str, accent: str | None = None) -> tk.Frame:
         box = tk.Frame(parent, bg=PALETTE["card"], padx=14, pady=12, highlightbackground=PALETTE["border"], highlightthickness=1)
-        tk.Label(box, text=label, bg=PALETTE["card"], fg=PALETTE["muted"], font=("Segoe UI", 9)).pack(anchor="w")
-        tk.Label(box, text=value, bg=PALETTE["card"], fg=accent or PALETTE["text"], font=("Segoe UI", 18, "bold")).pack(anchor="w", pady=(6, 0))
+        tk.Label(box, text=label, bg=PALETTE["card"], fg=PALETTE["muted"], font=(UI_FONT, 9)).pack(anchor="w")
+        tk.Label(box, text=value, bg=PALETTE["card"], fg=accent or PALETTE["text"], font=(UI_FONT, 18, "bold")).pack(anchor="w", pady=(6, 0))
         return box
 
     def btn(self, parent: tk.Widget, text: str, command, primary: bool = False, danger: bool = False) -> tk.Button:
@@ -221,7 +242,7 @@ class AgentWrappedApp(tk.Tk):
             bd=0,
             padx=14,
             pady=7,
-            font=("Segoe UI", 9, "bold" if primary else "normal"),
+            font=(UI_FONT, 9, "bold" if primary else "normal"),
             cursor="hand2",
         )
 
@@ -271,7 +292,7 @@ class AgentWrappedApp(tk.Tk):
         # Agent session counts table
         mid = tk.Frame(self.page, bg=PALETTE["panel"], padx=16, pady=14)
         mid.pack(fill="both", expand=True, padx=28, pady=(0, 14))
-        tk.Label(mid, text="各 Agent 会话数量", bg=PALETTE["panel"], fg=PALETTE["text"], font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
+        tk.Label(mid, text="各 Agent 会话数量", bg=PALETTE["panel"], fg=PALETTE["text"], font=(UI_FONT, 12, "bold")).pack(anchor="w", pady=(0, 8))
 
         cols = ("agent", "sessions", "messages", "tokens", "tools")
         tree = ttk.Treeview(mid, columns=cols, show="headings", height=8)
@@ -300,11 +321,11 @@ class AgentWrappedApp(tk.Tk):
         dir_text = " | ".join(scan_dirs[:4]) + (f" ... 共 {len(scan_dirs)} 个目录" if len(scan_dirs) > 4 else "")
         if not scan_dirs:
             dir_text = "尚未执行扫描（请点击“发现本地目录并确认”或前往“设置与扫描”）"
-        tk.Label(info, text=f"本次/最近扫描目录: {dir_text}", bg=PALETTE["panel"], fg=PALETTE["muted"], font=("Segoe UI", 9), wraplength=960, justify="left").pack(anchor="w")
+        tk.Label(info, text=f"本次/最近扫描目录: {dir_text}", bg=PALETTE["panel"], fg=PALETTE["muted"], font=(UI_FONT, 9), wraplength=960, justify="left").pack(anchor="w")
         sup_names = "、".join(a.agent_name for a in supported_adapters())
         pend_names = "、".join(a.agent_name for a in pending_adapters())
-        tk.Label(info, text=f"已支持适配器: {sup_names}", bg=PALETTE["panel"], fg=PALETTE["accent"], font=("Segoe UI", 9)).pack(anchor="w", pady=(4, 0))
-        tk.Label(info, text=f"待适配平台: {pend_names}", bg=PALETTE["panel"], fg=PALETTE["muted"], font=("Segoe UI", 8)).pack(anchor="w", pady=(2, 0))
+        tk.Label(info, text=f"已支持适配器: {sup_names}", bg=PALETTE["panel"], fg=PALETTE["accent"], font=(UI_FONT, 9)).pack(anchor="w", pady=(4, 0))
+        tk.Label(info, text=f"待适配平台: {pend_names}", bg=PALETTE["panel"], fg=PALETTE["muted"], font=(UI_FONT, 8)).pack(anchor="w", pady=(2, 0))
 
     # ------------------------------------------------------------------
     # Page 2: Agent 对比
@@ -314,7 +335,7 @@ class AgentWrappedApp(tk.Tk):
 
         bar = tk.Frame(self.page, bg=PALETTE["panel"], padx=14, pady=10)
         bar.pack(fill="x", padx=28, pady=(0, 12))
-        tk.Label(bar, text="时间范围:", bg=PALETTE["panel"], fg=PALETTE["text"], font=("Segoe UI", 9)).pack(side="left", padx=(0, 6))
+        tk.Label(bar, text="时间范围:", bg=PALETTE["panel"], fg=PALETTE["text"], font=(UI_FONT, 9)).pack(side="left", padx=(0, 6))
         preset = ttk.Combobox(
             bar,
             textvariable=self.range_preset,
@@ -325,9 +346,9 @@ class AgentWrappedApp(tk.Tk):
         preset.pack(side="left", padx=(0, 12))
         preset.bind("<<ComboboxSelected>>", lambda _e: self._apply_date_preset())
 
-        tk.Label(bar, text="开始日期:", bg=PALETTE["panel"], fg=PALETTE["muted"], font=("Segoe UI", 9)).pack(side="left")
+        tk.Label(bar, text="开始日期:", bg=PALETTE["panel"], fg=PALETTE["muted"], font=(UI_FONT, 9)).pack(side="left")
         tk.Entry(bar, textvariable=self.start_date_var, width=12, bg=PALETTE["card"], fg=PALETTE["text"], insertbackground=PALETTE["text"], bd=0).pack(side="left", padx=(4, 10), ipady=3)
-        tk.Label(bar, text="结束日期:", bg=PALETTE["panel"], fg=PALETTE["muted"], font=("Segoe UI", 9)).pack(side="left")
+        tk.Label(bar, text="结束日期:", bg=PALETTE["panel"], fg=PALETTE["muted"], font=(UI_FONT, 9)).pack(side="left")
         tk.Entry(bar, textvariable=self.end_date_var, width=12, bg=PALETTE["card"], fg=PALETTE["text"], insertbackground=PALETTE["text"], bd=0).pack(side="left", padx=(4, 12), ipady=3)
         self.btn(bar, "应用筛选", lambda: self.show_page("agents"), primary=True).pack(side="left")
 
@@ -421,13 +442,13 @@ class AgentWrappedApp(tk.Tk):
         bar.pack(fill="x", padx=28, pady=(0, 10))
 
         agent_choices = ["全部"] + sorted(self.summary.get("agents", {}).keys())
-        tk.Label(bar, text="Agent:", bg=PALETTE["panel"], fg=PALETTE["muted"], font=("Segoe UI", 9)).pack(side="left")
+        tk.Label(bar, text="Agent:", bg=PALETTE["panel"], fg=PALETTE["muted"], font=(UI_FONT, 9)).pack(side="left")
         ttk.Combobox(bar, textvariable=self.session_agent_var, values=agent_choices, state="readonly", width=15).pack(side="left", padx=(4, 10))
 
-        tk.Label(bar, text="状态:", bg=PALETTE["panel"], fg=PALETTE["muted"], font=("Segoe UI", 9)).pack(side="left")
+        tk.Label(bar, text="状态:", bg=PALETTE["panel"], fg=PALETTE["muted"], font=(UI_FONT, 9)).pack(side="left")
         ttk.Combobox(bar, textvariable=self.session_status_var, values=["全部", "parsed", "partial", "unparsed", "error"], state="readonly", width=10).pack(side="left", padx=(4, 10))
 
-        tk.Label(bar, text="搜索:", bg=PALETTE["panel"], fg=PALETTE["muted"], font=("Segoe UI", 9)).pack(side="left")
+        tk.Label(bar, text="搜索:", bg=PALETTE["panel"], fg=PALETTE["muted"], font=(UI_FONT, 9)).pack(side="left")
         search_entry = tk.Entry(bar, textvariable=self.session_search_var, width=22, bg=PALETTE["card"], fg=PALETTE["text"], insertbackground=PALETTE["text"], bd=0)
         search_entry.pack(side="left", padx=(4, 10), ipady=3)
         search_entry.bind("<Return>", lambda _e: self.show_page("sessions"))
@@ -536,8 +557,8 @@ class AgentWrappedApp(tk.Tk):
 
         detail_frame = tk.Frame(paned, bg=PALETTE["panel"], padx=12, pady=10)
         paned.add(detail_frame)
-        tk.Label(detail_frame, text="会话详情（点击上方任意会话查看）", bg=PALETTE["panel"], fg=PALETTE["muted"], font=("Segoe UI", 9, "bold")).pack(anchor="w")
-        detail_text = tk.Text(detail_frame, bg=PALETTE["card"], fg=PALETTE["text"], bd=0, padx=10, pady=8, font=("Consolas", 9), wrap="word")
+        tk.Label(detail_frame, text="会话详情（点击上方任意会话查看）", bg=PALETTE["panel"], fg=PALETTE["muted"], font=(UI_FONT, 9, "bold")).pack(anchor="w")
+        detail_text = tk.Text(detail_frame, bg=PALETTE["card"], fg=PALETTE["text"], bd=0, padx=10, pady=8, font=(MONO_FONT, 9), wrap="word")
         detail_text.pack(fill="both", expand=True, pady=(6, 0))
         detail_text.configure(state="disabled")
 
@@ -611,12 +632,12 @@ class AgentWrappedApp(tk.Tk):
         # Export row
         exp = tk.Frame(self.page, bg=PALETTE["panel"], padx=14, pady=10)
         exp.pack(fill="x", padx=28, pady=(0, 12))
-        tk.Label(exp, text="数据导出:", bg=PALETTE["panel"], fg=PALETTE["text"], font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 10))
+        tk.Label(exp, text="数据导出:", bg=PALETTE["panel"], fg=PALETTE["text"], font=(UI_FONT, 9, "bold")).pack(side="left", padx=(0, 10))
         self.btn(exp, "导出 JSON", self.export_json_dialog).pack(side="left", padx=(0, 8))
         self.btn(exp, "导出 CSV", self.export_csv_dialog).pack(side="left", padx=(0, 8))
         self.btn(exp, "导出 Markdown", self.export_md_dialog).pack(side="left", padx=(0, 8))
         self.btn(exp, "导出中文分享卡片", self.export_share_cards_dialog).pack(side="left", padx=(0, 16))
-        tk.Label(exp, text="所有导出仅保存在本地，网络默认关闭。", bg=PALETTE["panel"], fg=PALETTE["muted"], font=("Segoe UI", 9)).pack(side="left")
+        tk.Label(exp, text="所有导出仅保存在本地，网络默认关闭。", bg=PALETTE["panel"], fg=PALETTE["muted"], font=(UI_FONT, 9)).pack(side="left")
 
         # Main 2-column area: Left = Discovered & Scan Directories, Right = Excluded dirs + Log
         grid = tk.Frame(self.page, bg=PALETTE["bg"])
@@ -627,7 +648,7 @@ class AgentWrappedApp(tk.Tk):
 
         left = tk.Frame(grid, bg=PALETTE["panel"], padx=14, pady=12)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
-        tk.Label(left, text="已发现目录与本次扫描目录（选中行可切换“纳入扫描 / 排除”）", bg=PALETTE["panel"], fg=PALETTE["text"], font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 8))
+        tk.Label(left, text="已发现目录与本次扫描目录（选中行可切换“纳入扫描 / 排除”）", bg=PALETTE["panel"], fg=PALETTE["text"], font=(UI_FONT, 10, "bold")).pack(anchor="w", pady=(0, 8))
 
         dcols = ("agent", "directory", "files", "support", "selected")
         self.dir_tree = ttk.Treeview(left, columns=dcols, show="headings", height=12)
@@ -658,7 +679,7 @@ class AgentWrappedApp(tk.Tk):
 
         right = tk.Frame(grid, bg=PALETTE["panel"], padx=14, pady=12)
         right.grid(row=0, column=1, sticky="nsew")
-        tk.Label(right, text="排除目录", bg=PALETTE["panel"], fg=PALETTE["text"], font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        tk.Label(right, text="排除目录", bg=PALETTE["panel"], fg=PALETTE["text"], font=(UI_FONT, 10, "bold")).pack(anchor="w")
         self.excluded_listbox = tk.Listbox(right, height=6, bg=PALETTE["card"], fg=PALETTE["text"], bd=0, selectbackground="#2B3B54")
         for item in self.excluded_dirs:
             self.excluded_listbox.insert("end", item)
@@ -669,8 +690,8 @@ class AgentWrappedApp(tk.Tk):
         self.btn(ectrl, "添加排除目录", self.add_excluded_dir).pack(side="left", padx=(0, 8))
         self.btn(ectrl, "移除选中", self.remove_excluded_dir).pack(side="left")
 
-        tk.Label(right, text="扫描日志与隐私保护状态", bg=PALETTE["panel"], fg=PALETTE["text"], font=("Segoe UI", 10, "bold")).pack(anchor="w")
-        self.log_text = tk.Text(right, height=10, bg=PALETTE["card"], fg=PALETTE["muted"], bd=0, padx=8, pady=6, font=("Consolas", 8))
+        tk.Label(right, text="扫描日志与隐私保护状态", bg=PALETTE["panel"], fg=PALETTE["text"], font=(UI_FONT, 10, "bold")).pack(anchor="w")
+        self.log_text = tk.Text(right, height=10, bg=PALETTE["card"], fg=PALETTE["muted"], bd=0, padx=8, pady=6, font=(MONO_FONT, 8))
         self.log_text.pack(fill="both", expand=True, pady=(6, 0))
         self.log_text.insert(
             "end",
@@ -919,6 +940,14 @@ class AgentWrappedApp(tk.Tk):
         self.after(100, self._poll_events)
 
 
-if __name__ == "__main__":
-    app = AgentWrappedApp()
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Agent Wrapped · 本地多 Agent 使用记录分析桌面端")
+    parser.add_argument("--db", default=None, help="指定 SQLite 索引文件路径（默认自动使用用户数据目录）")
+    args = parser.parse_args(argv)
+    app = AgentWrappedApp(db_path=args.db)
     app.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

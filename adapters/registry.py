@@ -13,6 +13,7 @@ from .gemini_cli import GeminiCLIAdapter
 from .generic_json import GenericJSONAdapter
 from .markdown_adapter import MarkdownAdapter
 from .opencode import OpenCodeAdapter
+from .pi_agent import PiAgentAdapter
 from .placeholders import PlaceholderAdapter, pending_platform_adapters
 from .sqlite_adapter import SQLiteAdapter
 
@@ -26,6 +27,7 @@ def supported_adapters() -> list[BaseAdapter]:
         GitHubCopilotAdapter(),
         OpenCodeAdapter(),
         AntigravityAdapter(),
+        PiAgentAdapter(),
         ChatGPTAdapter(),
     ]
 

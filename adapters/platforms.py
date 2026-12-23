@@ -12,6 +12,7 @@ from .cursor import CursorAdapter
 from .gemini_cli import GeminiCLIAdapter
 from .generic_json import GenericJSONAdapter
 from .opencode import OpenCodeAdapter
+from .pi_agent import PiAgentAdapter
 from .placeholders import PENDING_PLATFORM_SPECS, PlaceholderAdapter, pending_platform_adapters
 
 # Kept for backward compatibility with existing references
@@ -26,6 +27,7 @@ PLATFORM_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Roo Code", ("roo",)),
     ("OpenCode", ("opencode",)),
     ("Antigravity", ("antigravity",)),
+    ("Pi Agent", (".pi", "pi-agent")),
     ("Kimi", ("kimi", "moonshot")),
     ("豆包", ("doubao", "bytedance")),
     ("通义千问", ("qwen", "tongyi")),
@@ -67,6 +69,7 @@ def real_adapters() -> list[BaseAdapter]:
         GitHubCopilotAdapter(),
         OpenCodeAdapter(),
         AntigravityAdapter(),
+        PiAgentAdapter(),
         ChatGPTAdapter(),
     ]
 

@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-wrapped"
+version = "0.2.0"
+description = "Local-first, privacy-preserving multi-Agent usage analyzer and 4-card Wrapped deck generator."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "Pillow>=10.0.0,<13.0.0",
+    "zstandard>=0.23.0,<1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0,<10.0.0",
+]
+
+[project.scripts]
+agent-wrapped = "cli:main"
+agent-wrapped-gui = "app:main"
+
+[tool.setuptools]
+py-modules = ["app", "cli"]
+
+[tool.setuptools.packages.find]
+include = ["adapters*", "analysis*", "discovery*", "reports*", "storage*", "ui*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

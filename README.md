@@ -10,13 +10,33 @@ Agent Wrapped 是一个本地运行、隐私优先的多 Agent 使用记录分�
 
 ## 快速开始
 
-需要 Python 3.11 或更高版本。
+需要 **Python 3.11+**（支持 Windows / macOS / Linux）。
+
+### 推荐方式：使用 `uv`（自动锁定 Python 与依赖版本，跨机零环境报错）
+
+```bash
+uv sync
+uv run python cli.py doctor       # 环境自检（Python / Pillow / zstandard / 字体 / 数据库权限）
+uv run python app.py              # 启动桌面界面
+```
+
+无图形界面（如 WSL / Linux 服务器 / 缺少 `tkinter`）可直接用命令行：
+
+```bash
+uv run python cli.py discover
+uv run python cli.py scan --yes
+uv run python cli.py stats
+uv run python cli.py export --out ./exports --format all
+```
+
+### 传统 `venv + pip` 方式
 
 Windows：
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python cli.py doctor
 .venv\Scripts\python app.py
 ```
 
@@ -24,9 +44,12 @@ macOS / Linux：
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python cli.py doctor
 .venv/bin/python app.py
 ```
+
+> 提示：Linux 下如需中文卡片清晰渲染建议安装 `sudo apt install fonts-noto-cjk`；如需桌面界面建议安装 `sudo apt install python3-tk`。也可将自定义中文字体放入 `assets/fonts/` 目录，程序会自动优先加载。
 
 运行测试：
 
@@ -42,9 +65,10 @@ pytest -q
 2. **Codex CLI** (`adapters/codex_cli.py`)：流式解析 `~/.codex/sessions` 与 `~/.codex/archived_sessions` 下的 rollout `.jsonl` / `.jsonl.zst`，保留首条 `session_meta` 线程 ID 与续接分段 `_<uuid>` 避免子代理/分叉覆写，支持 `response_item`、`function_call` / `custom_tool_call`、`token_count` / `token_usage_record` 去重统计。
 3. **Cursor** (`adapters/cursor.py`)：严格只读模式 (`mode=ro`) 读取 `globalStorage/state.vscdb` (`cursorDiskKV`: `composerData`/`bubbleId`) 与 `workspaceStorage/*/state.vscdb` (`ItemTable` + `workspace.json`)，解析消息、Token 用量与 `toolFormerData` 工具调用。
 4. **GitHub Copilot** (`adapters/copilot.py`)：解析 VS Code `workspaceStorage/*/chatSessions/*.json` 与增量日志 `.jsonl`（关联 `workspace.json`），并支持严格只读解析 Copilot CLI 的 `~/.copilot/session-store.db`（`sessions` / `turns` / `assistant_usage_events`）。
-5. **OpenCode** (`adapters/opencode.py`)：严格只读模式 (`mode=ro`, `PRAGMA query_only=ON`) 读取 `~/.local/share/opencode/opencode.db`（`session` / `message` / `part`），提取文本、工具调用与原生精确 Token。
+5. **OpenCode** (`adapters/opencode.py`)：严格只读模式 (`mode=ro`, `PRAGMA query_only=ON`) 读取 `OPENCODE_DATA_DIR` / `XDG_DATA_HOME/opencode` / `~/.local/share/opencode` 下的 `opencode.db`（`session` / `message` / `part`），提取文本、工具调用与原生精确 Token。
 6. **Antigravity** (`adapters/antigravity.py`)：流式只读解析 `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`（跳过 `transcript_full.jsonl` 避免重复），提取 `USER_INPUT`、`PLANNER_RESPONSE`、模型名、精确 Token（含缓存命中）与 `tool_calls`。
-7. **ChatGPT 官方导出** (`adapters/chatgpt.py`)：支持导入官方导出的 `conversations.json` 与 `.zip` 压缩包（内存只读解压，不落盘，支持 `mapping` 树顺序还原）。
+7. **Pi Agent** (`adapters/pi_agent.py`)：流式只读解析 `~/.pi/agent/sessions/**/*.jsonl`（及 `PI_CODING_AGENT_DIR`），提取会话、模型切换、工具调用/结果与原生精确 Token（含缓存读取与推理 Token）。
+8. **ChatGPT 官方导出** (`adapters/chatgpt.py`)：支持导入官方导出的 `conversations.json` 与 `.zip` 压缩包（内存只读解压，不落盘，支持 `mapping` 树顺序还原）。
 
 ### 待适配数据源（安全跳过，不伪造解析）
 

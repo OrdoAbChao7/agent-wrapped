@@ -9,17 +9,21 @@ from __future__ import annotations
 
 from functools import lru_cache
 import random
+import sys
 from pathlib import Path
 from typing import Any, Mapping
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
+from storage.paths import resource_root
+
 W, H = 1080, 1350
 SCALE = 2
 SW, SH = W * SCALE, H * SCALE
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = resource_root()
 ASSET_DIR = ROOT / "assets"
+BUNDLED_FONT_DIR = ASSET_DIR / "fonts"
 
 THEMES = ("Editorial", "Receipt", "BentoLight", "MinimalDark")
 FEATURED_THEMES = ("Editorial", "Receipt", "BentoLight")
@@ -34,6 +38,148 @@ def _has_cjk(text: str) -> bool:
     return any("\u4e00" <= ch <= "\u9fff" or "\u3000" <= ch <= "\u303f" or "\uff00" <= ch <= "\uffef" for ch in text)
 
 
+def _cjk_variable_candidates(style: str) -> list[Path]:
+    home = Path.home()
+    if style == "serif":
+        names = ["NotoSerifSC-VF.ttf", "NotoSerifCJK-VF.ttf"]
+    else:
+        names = ["NotoSansSC-VF.ttf", "NotoSansCJK-VF.ttf"]
+    roots = [
+        BUNDLED_FONT_DIR,
+        Path("C:/Windows/Fonts"),
+        home / "Library" / "Fonts",
+        Path("/Library/Fonts"),
+        home / ".local" / "share" / "fonts",
+        Path("/usr/share/fonts/opentype/noto"),
+        Path("/usr/share/fonts/truetype/noto"),
+    ]
+    return [r / n for r in roots for n in names]
+
+
+def _font_fallback_paths(style: str, bold: bool, cjk: bool) -> list[Path]:
+    home = Path.home()
+    bundled: list[Path] = []
+    if BUNDLED_FONT_DIR.exists():
+        if cjk:
+            bundled.extend(
+                BUNDLED_FONT_DIR / n
+                for n in (
+                    ("NotoSerifSC-Bold.otf", "NotoSerifSC-Bold.ttf", "NotoSansSC-Bold.otf", "NotoSansSC-Bold.ttf")
+                    if bold
+                    else ("NotoSerifSC-Regular.otf", "NotoSerifSC-Regular.ttf", "NotoSansSC-Regular.otf", "NotoSansSC-Regular.ttf")
+                )
+            )
+        elif style == "mono":
+            bundled.extend(BUNDLED_FONT_DIR / n for n in ("JetBrainsMono-Bold.ttf", "JetBrainsMono-Regular.ttf", "SourceCodePro-Regular.ttf"))
+
+    win = Path("C:/Windows/Fonts")
+    mac_sys = Path("/System/Library/Fonts")
+    mac_sup = mac_sys / "Supplemental"
+    mac_lib = Path("/Library/Fonts")
+    lin_usr = Path("/usr/share/fonts")
+    lin_loc = home / ".local" / "share" / "fonts"
+
+    if cjk:
+        if style == "serif":
+            candidates = [
+                *bundled,
+                win / ("simsunb.ttf" if bold else "simsun.ttc"),
+                win / ("msyhbd.ttc" if bold else "msyh.ttc"),
+                win / ("Dengb.ttf" if bold else "Deng.ttf"),
+                mac_sup / "Songti.ttc",
+                mac_sys / "STHeiti Medium.ttc",
+                mac_sys / "PingFang.ttc",
+                mac_sys / "Hiragino Sans GB.ttc",
+                lin_usr / "opentype/noto/NotoSerifCJK-Bold.ttc" if bold else lin_usr / "opentype/noto/NotoSerifCJK-Regular.ttc",
+                lin_usr / "opentype/noto/NotoSansCJK-Bold.ttc" if bold else lin_usr / "opentype/noto/NotoSansCJK-Regular.ttc",
+                lin_usr / "truetype/noto/NotoSansCJK-Bold.ttc" if bold else lin_usr / "truetype/noto/NotoSansCJK-Regular.ttc",
+                lin_usr / "truetype/wqy/wqy-zenhei.ttc",
+                lin_usr / "truetype/wqy/wqy-microhei.ttc",
+                lin_loc / "NotoSansSC-Regular.ttf",
+            ]
+        else:
+            candidates = [
+                *bundled,
+                win / ("msyhbd.ttc" if bold else "msyh.ttc"),
+                win / ("Dengb.ttf" if bold else "Deng.ttf"),
+                win / "simhei.ttf",
+                mac_sys / "PingFang.ttc",
+                mac_sys / "Hiragino Sans GB.ttc",
+                mac_sys / "STHeiti Medium.ttc",
+                mac_sup / "Arial Unicode.ttf",
+                lin_usr / "opentype/noto/NotoSansCJK-Bold.ttc" if bold else lin_usr / "opentype/noto/NotoSansCJK-Regular.ttc",
+                lin_usr / "truetype/noto/NotoSansCJK-Bold.ttc" if bold else lin_usr / "truetype/noto/NotoSansCJK-Regular.ttc",
+                lin_usr / "truetype/wqy/wqy-zenhei.ttc",
+                lin_usr / "truetype/wqy/wqy-microhei.ttc",
+                lin_usr / "truetype/arphic/uming.ttc",
+                lin_loc / "NotoSansSC-Regular.ttf",
+            ]
+    elif style == "serif":
+        candidates = [
+            *bundled,
+            win / ("georgiab.ttf" if bold else "georgia.ttf"),
+            win / "georgia.ttf",
+            mac_sup / ("Georgia Bold.ttf" if bold else "Georgia.ttf"),
+            mac_sup / "Times New Roman.ttf",
+            lin_usr / ("truetype/liberation/LiberationSerif-Bold.ttf" if bold else "truetype/liberation/LiberationSerif-Regular.ttf"),
+            lin_usr / ("truetype/dejavu/DejaVuSerif-Bold.ttf" if bold else "truetype/dejavu/DejaVuSerif.ttf"),
+        ]
+    elif style == "mono":
+        candidates = [
+            *bundled,
+            win / ("consolab.ttf" if bold else "SourceCodePro-Regular.ttf"),
+            win / "consola.ttf",
+            mac_sys / "Menlo.ttc",
+            mac_sys / "Monaco.ttf",
+            mac_lib / "SF-Mono-Regular.otf",
+            lin_usr / ("truetype/dejavu/DejaVuSansMono-Bold.ttf" if bold else "truetype/dejavu/DejaVuSansMono.ttf"),
+            lin_usr / ("truetype/liberation/LiberationMono-Bold.ttf" if bold else "truetype/liberation/LiberationMono-Regular.ttf"),
+        ]
+    elif style == "display":
+        candidates = [
+            *bundled,
+            win / "bahnschrift.ttf",
+            win / "segoeuib.ttf",
+            win / "arialbd.ttf",
+            mac_sys / "SFNS.ttf",
+            mac_sys / "HelveticaNeue.ttc",
+            mac_sup / "Arial Bold.ttf",
+            lin_usr / "truetype/dejavu/DejaVuSans-Bold.ttf",
+            lin_usr / "truetype/liberation/LiberationSans-Bold.ttf",
+        ]
+    else:
+        candidates = [
+            *bundled,
+            win / ("segoeuib.ttf" if bold else "segoeui.ttf"),
+            win / "bahnschrift.ttf",
+            win / ("arialbd.ttf" if bold else "arial.ttf"),
+            mac_sys / "SFNS.ttf",
+            mac_sys / "HelveticaNeue.ttc",
+            mac_sup / ("Arial Bold.ttf" if bold else "Arial.ttf"),
+            lin_usr / ("truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "truetype/dejavu/DejaVuSans.ttf"),
+            lin_usr / ("truetype/liberation/LiberationSans-Bold.ttf" if bold else "truetype/liberation/LiberationSans-Regular.ttf"),
+        ]
+
+    candidates.append(
+        lin_usr / ("truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "truetype/dejavu/DejaVuSans.ttf")
+    )
+    return candidates
+
+
+def font_diagnostics() -> dict[str, Any]:
+    """Inspect resolved font paths on the current OS for `cli.py doctor`."""
+    cjk_path = next((p for p in [*_cjk_variable_candidates("sans"), *_font_fallback_paths("sans", False, True)] if p.exists()), None)
+    latin_path = next((p for p in _font_fallback_paths("sans", False, False) if p.exists()), None)
+    mono_path = next((p for p in _font_fallback_paths("mono", False, False) if p.exists()), None)
+    return {
+        "platform": sys.platform,
+        "cjk_font": str(cjk_path) if cjk_path else None,
+        "latin_font": str(latin_path) if latin_path else None,
+        "mono_font": str(mono_path) if mono_path else None,
+        "assets_dir_exists": ASSET_DIR.exists(),
+    }
+
+
 @lru_cache(maxsize=256)
 def _load_font_cached(
     size: int,
@@ -44,61 +190,25 @@ def _load_font_cached(
     px = max(10, int(size * SCALE))
 
     if cjk:
-        if style == "serif":
-            vf = Path("C:/Windows/Fonts/NotoSerifSC-VF.ttf")
+        for vf in _cjk_variable_candidates(style):
             if vf.exists():
                 try:
                     f = ImageFont.truetype(str(vf), px)
-                    f.set_variation_by_axes([750 if bold else 450])
+                    f.set_variation_by_axes([750 if bold else 450] if style == "serif" else [700 if bold else 420])
                     return f
                 except Exception:
                     pass
-        vf_sans = Path("C:/Windows/Fonts/NotoSansSC-VF.ttf")
-        if vf_sans.exists():
-            try:
-                f = ImageFont.truetype(str(vf_sans), px)
-                f.set_variation_by_axes([700 if bold else 420])
-                return f
-            except Exception:
-                pass
-        fallbacks = (
-            [Path("C:/Windows/Fonts/msyhbd.ttc"), Path("C:/Windows/Fonts/Dengb.ttf")]
-            if bold
-            else [Path("C:/Windows/Fonts/msyh.ttc"), Path("C:/Windows/Fonts/Deng.ttf")]
-        )
-    elif style == "serif":
-        fallbacks = (
-            [Path("C:/Windows/Fonts/georgiab.ttf"), Path("C:/Windows/Fonts/georgia.ttf")]
-            if bold
-            else [Path("C:/Windows/Fonts/georgia.ttf")]
-        )
-    elif style == "mono":
-        fallbacks = (
-            [
-                Path("C:/Windows/Fonts/consolab.ttf"),
-                Path("C:/Windows/Fonts/SourceCodePro-Regular.ttf"),
-                Path("C:/Windows/Fonts/consola.ttf"),
-            ]
-            if bold
-            else [Path("C:/Windows/Fonts/SourceCodePro-Regular.ttf"), Path("C:/Windows/Fonts/consola.ttf")]
-        )
-    elif style == "display":
-        fallbacks = [
-            Path("C:/Windows/Fonts/bahnschrift.ttf"),
-            Path("C:/Windows/Fonts/segoeuib.ttf"),
-            Path("C:/Windows/Fonts/arialbd.ttf"),
-        ]
-    else:
-        fallbacks = (
-            [Path("C:/Windows/Fonts/segoeuib.ttf"), Path("C:/Windows/Fonts/bahnschrift.ttf"), Path("C:/Windows/Fonts/arialbd.ttf")]
-            if bold
-            else [Path("C:/Windows/Fonts/segoeui.ttf"), Path("C:/Windows/Fonts/arial.ttf")]
-        )
+        if style == "serif":
+            for vf_sans in _cjk_variable_candidates("sans"):
+                if vf_sans.exists():
+                    try:
+                        f = ImageFont.truetype(str(vf_sans), px)
+                        f.set_variation_by_axes([700 if bold else 420])
+                        return f
+                    except Exception:
+                        pass
 
-    fallbacks.append(
-        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-    )
-    for p in fallbacks:
+    for p in _font_fallback_paths(style, bold, cjk):
         if p.exists():
             try:
                 return ImageFont.truetype(str(p), px)
