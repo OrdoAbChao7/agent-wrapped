@@ -231,15 +231,16 @@ def draw_ed_polar_clock_rose(
 
     _overlay(canvas, _petals, box=(cx - radius, cy - radius, cx + radius, cy + radius))
     draw = ImageDraw.Draw(canvas, "RGBA")
-    draw.ellipse((_s(cx - inner_r), _s(cy - inner_r), _s(cx + inner_r), _s(cy + inner_r)), fill=(*ED_PAPER, 255), outline=(*ED_INK, 240), width=_s(1.6))
-    _text(draw, cx, cy - radius * 0.08, f"{peak_hour:02d}:00", int(max(10, radius * 0.16)), ED_INK, style="mono", bold=True, anchor="mm")
-    _text(draw, cx, cy + radius * 0.14, "峰值", int(max(8, radius * 0.12)), ED_VERMILION, style="sans", bold=True, anchor="mm")
+    draw.ellipse((_s(cx - inner_r), _s(cy - inner_r), _s(cx + inner_r), _s(cy + inner_r)), fill=(*ED_PAPER, 255), outline=(*ED_INK, 240), width=_s(1.8))
+    _text(draw, cx, cy - radius * 0.09, f"{peak_hour:02d}:00", int(max(13, radius * 0.21)), ED_INK, style="mono", bold=True, anchor="mm")
+    _text(draw, cx, cy + radius * 0.16, "高峰", int(max(11, radius * 0.14)), ED_VERMILION, style="sans", bold=True, anchor="mm")
 
+    tick_sz = int(max(12, radius * 0.15))
     for hr, lbl in ((0, "00时"), (6, "06时"), (12, "12时"), (18, "18时")):
         ang = math.radians(-90 + hr * 15)
-        lx = cx + math.cos(ang) * (radius + 11)
-        ly = cy + math.sin(ang) * (radius + 11)
-        _text(draw, lx, ly, lbl, 10, ED_MUTED, style="sans", bold=True, anchor="mm")
+        lx = cx + math.cos(ang) * (radius + tick_sz * 0.85)
+        ly = cy + math.sin(ang) * (radius + tick_sz * 0.85)
+        _text(draw, lx, ly, lbl, tick_sz, ED_MUTED, style="sans", bold=True, anchor="mm")
 
 
 def draw_ed_orbital_constellation(
@@ -273,25 +274,26 @@ def draw_ed_orbital_constellation(
     orbit_radii = [0.56, 0.74, 0.84, 0.68, 0.92]
     sat_angles = [-32, 42, 138, 210, -118]
 
+    lbl_sz = int(max(12, radius * 0.15))
     for i, item in enumerate(sats):
         ang = math.radians(sat_angles[i % len(sat_angles)])
         orr = radius * orbit_radii[i % len(orbit_radii)]
         sx = cx + math.cos(ang) * orr
         sy = cy + math.sin(ang) * orr
-        sr = max(9.0, radius * (0.08 + 0.08 * (item["sessions"] / max_s)))
+        sr = max(11.0, radius * (0.10 + 0.08 * (item["sessions"] / max_s)))
         col = cols[(i + 1) % len(cols)]
-        draw.line((_s(cx), _s(cy), _s(sx), _s(sy)), fill=(*col, 135), width=_s(1.4))
+        draw.line((_s(cx), _s(cy), _s(sx), _s(sy)), fill=(*col, 150), width=_s(1.6))
         draw.ellipse((_s(sx - sr), _s(sy - sr), _s(sx + sr), _s(sy + sr)), fill=(*col, 245), outline=(*ED_PAPER, 255), width=_s(2))
-        _text(draw, sx, sy, f"{i + 2}", 10, ED_CREAM, style="mono", bold=True, anchor="mm")
-        lbl_y = sy + sr + 10 if sy >= cy else sy - sr - 10
-        _text(draw, sx, lbl_y, _fit(item["agent"], 10, 74, bold=True), 10, ED_INK, style="sans", bold=True, anchor="mm")
+        _text(draw, sx, sy, f"{i + 2}", int(max(11, sr * 0.9)), ED_CREAM, style="mono", bold=True, anchor="mm")
+        lbl_y = sy + sr + lbl_sz * 0.72 if sy >= cy else sy - sr - lbl_sz * 0.72
+        _text(draw, sx, lbl_y, _fit(item["agent"], lbl_sz, radius * 1.15, bold=True), lbl_sz, ED_INK, style="sans", bold=True, anchor="mm")
 
     # Core drawn on top
-    core_r = radius * 0.30
-    draw.ellipse((_s(cx - core_r), _s(cy - core_r), _s(cx + core_r), _s(cy + core_r)), fill=(*ED_VERMILION, 255), outline=(*ED_OBSIDIAN, 255), width=_s(2.2))
+    core_r = radius * 0.34
+    draw.ellipse((_s(cx - core_r), _s(cy - core_r), _s(cx + core_r), _s(cy + core_r)), fill=(*ED_VERMILION, 255), outline=(*ED_OBSIDIAN, 255), width=_s(2.4))
     short_top = top["agent"].split()[0] if len(top["agent"]) > 8 else top["agent"]
-    _text(draw, cx, cy - 5, _fit(short_top, 10, core_r * 1.85, bold=True), 10, ED_CREAM, style="sans", bold=True, anchor="mm")
-    _text(draw, cx, cy + 8, _fmt(top["tokens"]), 9, (252, 224, 212), style="mono", bold=True, anchor="mm")
+    _text(draw, cx, cy - core_r * 0.22, _fit(short_top, int(max(12, core_r * 0.44)), core_r * 1.85, bold=True), int(max(12, core_r * 0.44)), ED_CREAM, style="sans", bold=True, anchor="mm")
+    _text(draw, cx, cy + core_r * 0.32, _fmt(top["tokens"]), int(max(11, core_r * 0.38)), (252, 224, 212), style="mono", bold=True, anchor="mm")
 
 
 def draw_ed_wax_seal_crest(
@@ -324,9 +326,9 @@ def draw_ed_wax_seal_crest(
             fill=(*ED_CREAM, 145),
             width=_s(1),
         )
-    _text(draw, cx, cy - radius * 0.34, "年度战力", int(max(9, radius * 0.14)), ED_CREAM, style="sans", bold=True, anchor="mm")
-    _text(draw, cx, cy + 2, rank_code, int(max(24, radius * 0.56)), ED_CREAM, style="display", bold=True, anchor="mm")
-    _text(draw, cx, cy + radius * 0.42, f"{year} · 典藏", int(max(9, radius * 0.14)), (250, 226, 214), style="mono", bold=True, anchor="mm")
+    _text(draw, cx, cy - radius * 0.36, "年度战力", int(max(11, radius * 0.17)), ED_CREAM, style="sans", bold=True, anchor="mm")
+    _text(draw, cx, cy + 2, rank_code, int(max(26, radius * 0.56)), ED_CREAM, style="display", bold=True, anchor="mm")
+    _text(draw, cx, cy + radius * 0.43, f"{year} · 典藏", int(max(11, radius * 0.16)), (250, 226, 214), style="mono", bold=True, anchor="mm")
 
 
 def draw_ed_token_mosaic(
@@ -472,8 +474,8 @@ def draw_rc_astrolabe_dial(
     draw.ellipse((_s(cx - radius), _s(cy - radius), _s(cx + radius), _s(cy + radius)), outline=(*RC_INK, 220), width=_s(1.6))
     r_mid = radius * 0.86
     draw.ellipse((_s(cx - r_mid), _s(cy - r_mid), _s(cx + r_mid), _s(cy + r_mid)), outline=(*RC_FAINT, 180), width=_s(1))
-    r_in = radius * 0.28
-    draw.ellipse((_s(cx - r_in), _s(cy - r_in), _s(cx + r_in), _s(cy + r_in)), outline=(*RC_INK, 200), width=_s(1.2))
+    r_in = radius * 0.36
+    draw.ellipse((_s(cx - r_in), _s(cy - r_in), _s(cx + r_in), _s(cy + r_in)), outline=(*RC_INK, 200), width=_s(1.4))
 
     # Fine 48 compass ticks on outer bezel
     for i in range(48):
@@ -482,31 +484,32 @@ def draw_rc_astrolabe_dial(
         draw.line(
             (_s(cx + math.cos(ang) * t_in), _s(cy + math.sin(ang) * t_in), _s(cx + math.cos(ang) * radius), _s(cy + math.sin(ang) * radius)),
             fill=(*RC_MUTED, 190),
-            width=_s(1),
+            width=_s(1.1),
         )
 
     # 24 engraved radial spokes
     for h, v in enumerate(vals):
         ang = math.radians(-90 + h * 15)
-        len_r = r_in + (r_mid - r_in) * (0.15 + 0.82 * (v / peak)) if v > 0 else r_in + 4
+        len_r = r_in + (r_mid - r_in) * (0.16 + 0.82 * (v / peak)) if v > 0 else r_in + 4
         is_pk = h == peak_hour and v > 0
         col = RC_RED if is_pk else (RC_BLUE if 18 <= h <= 23 else RC_INK)
         draw.line(
             (_s(cx + math.cos(ang) * r_in), _s(cy + math.sin(ang) * r_in), _s(cx + math.cos(ang) * len_r), _s(cy + math.sin(ang) * len_r)),
-            fill=(*col, 235),
-            width=_s(3.2 if is_pk else 1.8),
+            fill=(*col, 240),
+            width=_s(3.8 if is_pk else 2.2),
         )
         ex, ey = cx + math.cos(ang) * len_r, cy + math.sin(ang) * len_r
         if is_pk:
-            draw.ellipse((_s(ex - 4), _s(ey - 4), _s(ex + 4), _s(ey + 4)), fill=(*RC_RED, 255))
+            draw.ellipse((_s(ex - 4.5), _s(ey - 4.5), _s(ex + 4.5), _s(ey + 4.5)), fill=(*RC_RED, 255))
         elif v > 0:
-            draw.ellipse((_s(ex - 2), _s(ey - 2), _s(ex + 2), _s(ey + 2)), fill=(*col, 220))
+            draw.ellipse((_s(ex - 2.4), _s(ey - 2.4), _s(ex + 2.4), _s(ey + 2.4)), fill=(*col, 225))
 
-    _text(draw, cx, cy - 4, f"{peak_hour:02d}H", int(max(12, radius * 0.17)), RC_RED, style="mono", bold=True, anchor="mm")
-    _text(draw, cx, cy + 12, "星盘", 9, RC_MUTED, style="sans", bold=True, anchor="mm")
+    _text(draw, cx, cy - radius * 0.08, f"{peak_hour:02d}:00", int(max(13, radius * 0.21)), RC_RED, style="mono", bold=True, anchor="mm")
+    _text(draw, cx, cy + radius * 0.16, "星盘", int(max(11, radius * 0.14)), RC_MUTED, style="sans", bold=True, anchor="mm")
+    tick_sz = int(max(12, radius * 0.15))
     for hr, lbl in ((0, "00"), (6, "06"), (12, "12"), (18, "18")):
         ang = math.radians(-90 + hr * 15)
-        _text(draw, cx + math.cos(ang) * (radius + 11), cy + math.sin(ang) * (radius + 11), lbl, 10, RC_MUTED, style="mono", bold=True, anchor="mm")
+        _text(draw, cx + math.cos(ang) * (radius + tick_sz * 0.85), cy + math.sin(ang) * (radius + tick_sz * 0.85), lbl, tick_sz, RC_MUTED, style="mono", bold=True, anchor="mm")
 
 
 def draw_rc_punch_card(
@@ -616,15 +619,18 @@ def draw_rc_archival_qr_stub(
             if on:
                 draw.rectangle((_s(mx + c * cell), _s(my + r * cell), _s(mx + (c + 1) * cell - 0.5), _s(my + (r + 1) * cell - 0.5)), fill=(*RC_INK, 235))
 
-    tx = mx + mat_sz + 16
-    _text(draw, tx, y + 14, "年度归档存根 · 离线防伪码", 12, RC_RED, style="sans", bold=True)
-    _text(draw, tx, y + 36, _fit(code_label, 12, w - (tx - x) - 78, style="mono", bold=True), 12, RC_INK, style="mono", bold=True)
-    _text(draw, tx, y + 58, "零云端传输 · 仅本机只读留档", 11, RC_MUTED, style="sans")
+    tx = mx + mat_sz + 18
+    t_sz = 18 if h >= 100 else 13
+    s_sz = 16 if h >= 100 else 12
+    _text(draw, tx, y + h * 0.14, "年度归档存根 · 离线防伪码", t_sz, RC_RED, style="sans", bold=True)
+    _text(draw, tx, y + h * 0.44, _fit(code_label, s_sz, w - (tx - x) - 96, style="mono", bold=True), s_sz, RC_INK, style="mono", bold=True)
+    _text(draw, tx, y + h * 0.72, "零云端传输 · 仅本机只读留档", max(11, s_sz - 1), RC_MUTED, style="sans")
 
     # Right mini rank badge
-    bx = x + w - 66
+    bw_r = 78 if h >= 100 else 54
+    bx = x + w - bw_r - 16
     draw.rectangle((_s(bx), _s(y + 14), _s(x + w - 16), _s(y + h - 14)), fill=(*RC_INK, 255))
-    _text(draw, (bx + x + w - 16) / 2, y + h / 2, rank_code, 18, RC_PAPER, style="mono", bold=True, anchor="mm")
+    _text(draw, (bx + x + w - 16) / 2, y + h / 2, rank_code, 24 if h >= 100 else 18, RC_PAPER, style="mono", bold=True, anchor="mm")
 
 
 def draw_rc_letterpress_treemap(
@@ -788,8 +794,8 @@ def draw_bt_activity_rings(
             cr = t / 2 - 0.4
             draw.ellipse((_s(ex - cr), _s(ey - cr), _s(ex + cr), _s(ey + cr)), fill=(*col, 255))
 
-    _text(draw, cx, cy - 5, f"{cache_pct}%", int(max(12, radius * 0.23)), BT_INK, style="display", bold=True, anchor="mm")
-    _text(draw, cx, cy + 10, "三环", int(max(9, radius * 0.14)), BT_EMERALD, style="sans", bold=True, anchor="mm")
+    _text(draw, cx, cy - radius * 0.08, f"{cache_pct}%", int(max(14, radius * 0.27)), BT_INK, style="display", bold=True, anchor="mm")
+    _text(draw, cx, cy + radius * 0.18, "三环", int(max(11, radius * 0.16)), BT_EMERALD, style="sans", bold=True, anchor="mm")
 
 
 def draw_bt_radial_halo_clock(
@@ -827,11 +833,12 @@ def draw_bt_radial_halo_clock(
         cr = w_px / 2
         draw.ellipse((_s(x1 - cr), _s(y1 - cr), _s(x1 + cr), _s(y1 + cr)), fill=(*col, 255 if is_pk else 210))
 
-    _text(draw, cx, cy - 5, f"{peak_hour:02d}:00", int(max(14, radius * 0.22)), BT_INK, style="display", bold=True, anchor="mm")
-    _text(draw, cx, cy + 14, "专注高峰", 10, BT_BLUE, style="sans", bold=True, anchor="mm")
+    _text(draw, cx, cy - radius * 0.09, f"{peak_hour:02d}:00", int(max(15, radius * 0.25)), BT_INK, style="display", bold=True, anchor="mm")
+    _text(draw, cx, cy + radius * 0.18, "专注高峰", int(max(11, radius * 0.14)), BT_BLUE, style="sans", bold=True, anchor="mm")
+    tick_sz = int(max(11, radius * 0.14))
     for hr, lbl in ((0, "00"), (6, "06"), (12, "12"), (18, "18")):
         ang = math.radians(-90 + hr * 15)
-        _text(draw, cx + math.cos(ang) * (radius + 9), cy + math.sin(ang) * (radius + 9), lbl, 10, BT_FAINT, style="mono", bold=True, anchor="mm")
+        _text(draw, cx + math.cos(ang) * (radius + tick_sz * 0.8), cy + math.sin(ang) * (radius + tick_sz * 0.8), lbl, tick_sz, BT_MUTED, style="mono", bold=True, anchor="mm")
 
 
 def draw_bt_token_flow_ribbon(
@@ -853,30 +860,32 @@ def draw_bt_token_flow_ribbon(
         ("输出", output_tok, BT_INDIGO),
         ("推理", reason_tok, BT_CORAL),
     ]
+    lbl_sz = 18 if h >= 180 else 11
+    right_pad = 212 if h >= 180 else 134
     left_x = x + 10
-    right_x = x + w - 134
+    right_x = x + w - right_pad
     top_y, bot_y = y + 14, y + h - 14
     span_h = max(20.0, bot_y - top_y)
     mid_y = (top_y + bot_y) / 2
-    trunk_h = min(span_h * 0.48, 52.0)
+    trunk_h = min(span_h * 0.50, 68.0)
 
     def _ribbons(od) -> None:
-        od.rounded_rectangle((_s(left_x), _s(mid_y - trunk_h / 2), _s(left_x + 12), _s(mid_y + trunk_h / 2)), radius=_s(6), fill=(*BT_INK, 230))
+        od.rounded_rectangle((_s(left_x), _s(mid_y - trunk_h / 2), _s(left_x + 14), _s(mid_y + trunk_h / 2)), radius=_s(7), fill=(*BT_INK, 230))
         row_h = span_h / 4
         for idx, (_, val, col) in enumerate(parts):
             frac = val / tot
             sy_mid = (mid_y - trunk_h * 0.34) + idx * (trunk_h * 0.68 / 3)
             ty_mid = top_y + (idx + 0.5) * row_h
-            thick = max(5.0, min(18.0, 5.0 + 15.0 * frac))
-            p0 = (left_x + 12, sy_mid)
+            thick = max(6.0, min(24.0, 6.0 + 20.0 * frac))
+            p0 = (left_x + 14, sy_mid)
             p1 = (left_x + (right_x - left_x) * 0.46, sy_mid)
             p2 = (left_x + (right_x - left_x) * 0.54, ty_mid)
             p3 = (right_x - 8, ty_mid)
             pts = _cubic_bezier(p0, p1, p2, p3, steps=26)
             top_edge = [(_s(px), _s(py - thick / 2)) for px, py in pts]
             bot_edge = [(_s(px), _s(py + thick / 2)) for px, py in reversed(pts)]
-            od.polygon(top_edge + bot_edge, fill=(*col, 108))
-            od.line([(_s(px), _s(py)) for px, py in pts], fill=(*col, 235), width=_s(2.0))
+            od.polygon(top_edge + bot_edge, fill=(*col, 115))
+            od.line([(_s(px), _s(py)) for px, py in pts], fill=(*col, 240), width=_s(2.4))
             od.rounded_rectangle((_s(right_x - 8), _s(ty_mid - thick / 2), _s(right_x), _s(ty_mid + thick / 2)), radius=_s(4), fill=(*col, 255))
 
     _overlay(canvas, _ribbons, box=(x, y, x + w, y + h))
@@ -885,8 +894,8 @@ def draw_bt_token_flow_ribbon(
     for idx, (lbl, val, col) in enumerate(parts):
         ty_mid = top_y + (idx + 0.5) * row_h
         pct = int(round(100 * val / tot))
-        _text(draw, right_x + 8, ty_mid, f"{lbl} {pct}%", 11, BT_INK, style="sans", bold=True, anchor="lm")
-        _text(draw, x + w - 4, ty_mid, _fmt(val), 11, col, style="mono", bold=True, anchor="rm")
+        _text(draw, right_x + 10, ty_mid, f"{lbl} {pct}%", lbl_sz, BT_INK, style="sans", bold=True, anchor="lm")
+        _text(draw, x + w - 2, ty_mid, _fmt(val), lbl_sz, col, style="mono", bold=True, anchor="rm")
 
 
 def draw_bt_bubble_cluster(
@@ -928,12 +937,14 @@ def draw_bt_bubble_cluster(
 
         _overlay(canvas, _bubble, box=(bx - br - 2, by - br - 2, bx + br + 2, by + br + 2))
         draw = ImageDraw.Draw(canvas, "RGBA")
-        if br >= 24:
+        if br >= 26:
             short_n = item["agent"].split()[0] if len(item["agent"]) > 8 else item["agent"]
-            _text(draw, bx, by - 5, _fit(short_n, 10, br * 1.7, bold=True), 10, BT_WHITE, style="sans", bold=True, anchor="mm")
-            _text(draw, bx, by + 9, f"{pct}%", 10, (224, 242, 254), style="mono", bold=True, anchor="mm")
+            n_sz = int(max(11, min(20, br * 0.34)))
+            p_sz = int(max(11, min(19, br * 0.32)))
+            _text(draw, bx, by - n_sz * 0.48, _fit(short_n, n_sz, br * 1.75, bold=True), n_sz, BT_WHITE, style="sans", bold=True, anchor="mm")
+            _text(draw, bx, by + p_sz * 0.58, f"{pct}%", p_sz, (224, 242, 254), style="mono", bold=True, anchor="mm")
         else:
-            _text(draw, bx, by, f"{pct}%", 9, BT_WHITE, style="mono", bold=True, anchor="mm")
+            _text(draw, bx, by, f"{pct}%", int(max(10, min(16, br * 0.52))), BT_WHITE, style="mono", bold=True, anchor="mm")
 
 
 def draw_bt_holo_rank_badge(
@@ -966,9 +977,11 @@ def draw_bt_holo_rank_badge(
     draw = ImageDraw.Draw(canvas, "RGBA")
     draw.rounded_rectangle((sx, sy, sx + pw, sy + ph), radius=_s(22), outline=(125, 211, 252, 175), width=_s(2))
     cx = x + w / 2
-    _text(draw, cx, y + 18, "全息战力评级", 11, (165, 180, 252), style="sans", bold=True, anchor="ma")
-    _text(draw, cx, y + h * 0.47, rank_code, int(min(68, h * 0.36)), (167, 243, 208), style="display", bold=True, anchor="mm")
-    _text(draw, cx, y + h - 42, rank_title, 13, BT_WHITE, style="sans", bold=True, anchor="ma")
+    top_sz = 16 if h >= 180 else 11
+    sub_sz = 19 if h >= 180 else 13
+    _text(draw, cx, y + 18, "全息战力评级", top_sz, (165, 180, 252), style="sans", bold=True, anchor="ma")
+    _text(draw, cx, y + h * 0.47, rank_code, int(min(82, h * 0.38)), (167, 243, 208), style="display", bold=True, anchor="mm")
+    _text(draw, cx, y + h - (48 if h >= 180 else 42), rank_title, sub_sz, BT_WHITE, style="sans", bold=True, anchor="ma")
     bx1, bx2 = x + 22, x + w - 22
     by = y + h - 18
     draw.rounded_rectangle((_s(bx1), _s(by), _s(bx2), _s(by + 6)), radius=_s(3), fill=(51, 65, 85, 220))
