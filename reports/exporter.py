@@ -9,7 +9,7 @@ from typing import Any
 from analysis.statistics import build_analytics, build_report
 from reports.batch_share_cards import FEATURED_THEMES, export_all_themes
 from reports.html_card_renderer import export_html_card_series
-from reports.share_card_series import export_all_card_series
+from reports.share_card_series import THEMES as SERIES_THEMES, export_all_card_series
 from storage.database import Database
 
 CSV_COLUMNS = [
@@ -248,7 +248,7 @@ def export_share_card_series(
     zero-dependency Pillow renderer (`engine="pillow"`) on headless minimal hosts.
     """
     report = _build_card_report(db, start_date=start_date, end_date=end_date)
-    selected = tuple(themes or FEATURED_THEMES)
+    selected = tuple(themes or SERIES_THEMES)
     if engine == "pillow":
         return export_all_card_series(report, Path(output_dir), stem=stem, themes=selected)
     return export_html_card_series(report, Path(output_dir), stem=stem, themes=selected)

@@ -28,11 +28,12 @@ PAGE_TITLES_ZH = {
     "rhythm": "03 节奏效率",
     "workbench": "04 年度收官",
 }
-THEMES = ("Editorial", "Receipt", "BentoLight")
+THEMES = ("Editorial", "Receipt", "BentoLight", "Terminal")
 THEME_TITLES_ZH = {
     "Editorial": "瑞士印艺典藏画报",
     "Receipt": "复古热敏分段票据",
     "BentoLight": "极简瓷光工作台",
+    "Terminal": "极客终端命令行",
 }
 
 W, H = base.W, base.H
@@ -1874,6 +1875,161 @@ def _bt_page_04(data: dict[str, Any]) -> Image.Image:
 
 
 # ======================================================================
+# STYLE 4: Terminal — 极客终端命令行（Pillow 零依赖离线兜底版）
+# ======================================================================
+TM_BG = (10, 15, 22)
+TM_PANEL = (16, 23, 34, 245)
+TM_BORDER = (38, 53, 73, 255)
+TM_GREEN = (57, 255, 20)
+TM_CYAN = (56, 189, 248)
+TM_AMBER = (251, 191, 36)
+TM_MAGENTA = (192, 132, 252)
+TM_TEXT = (230, 237, 243)
+TM_MUTED = (139, 148, 158)
+
+
+def _tm_base(data: Mapping[str, Any], page: int, cmd: str) -> tuple[Image.Image, ImageDraw.ImageDraw]:
+    canvas = Image.new("RGBA", (SW, SH), (*TM_BG, 255))
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    m = 26
+    draw.rounded_rectangle((_s(m), _s(m), _s(W - m), _s(H - m)), radius=_s(14), fill=(13, 18, 26, 255), outline=TM_BORDER, width=_s(2))
+    draw.rectangle((_s(m + 2), _s(m + 2), _s(W - m - 2), _s(m + 46)), fill=(18, 26, 38, 255))
+    for i, c in enumerate(((255, 95, 86), (255, 189, 46), (39, 201, 63))):
+        draw.ellipse((_s(m + 18 + i * 22), _s(m + 17), _s(m + 31 + i * 22), _s(m + 30)), fill=(*c, 255))
+    _text(draw, m + 94, m + 14, f"root@local:~/agent-wrapped — zsh (0{page}/04)", 17, TM_TEXT, style="mono", bold=True)
+    _text(draw, W - m - 18, m + 14, f"OFFLINE · CACHE {data['cache_pct']}%", 16, TM_GREEN, style="mono", bold=True, anchor="ra")
+    draw.rounded_rectangle((_s(m + 18), _s(m + 58), _s(W - m - 18), _s(m + 98)), radius=_s(8), fill=(20, 29, 43, 255), outline=TM_BORDER, width=_s(1))
+    _text(draw, m + 32, m + 68, f"❯ agent-wrapped {cmd}", 18, TM_CYAN, style="mono", bold=True)
+    draw.rectangle((_s(m + 2), _s(H - m - 40), _s(W - m - 2), _s(H - m - 2)), fill=(11, 17, 26, 255))
+    _text(draw, m + 18, H - m - 29, f"[NORMAL] 0{page}/04 · 极客终端命令行", 16, TM_GREEN, style="mono", bold=True)
+    _text(draw, W - m - 18, H - m - 29, f"0B UPLOAD · {data['year']}", 16, TM_AMBER, style="mono", bold=True, anchor="ra")
+    return canvas, draw
+
+
+def _tm_page_01(data: dict[str, Any]) -> Image.Image:
+    canvas, draw = _tm_base(data, 1, f"--year {data['year']} --offline --tui")
+    loc = data["locale"]
+    m = 44
+    uw = W - 2 * m
+    draw.rounded_rectangle((_s(m), _s(140), _s(W - m), _s(450)), radius=_s(12), fill=TM_PANEL, outline=(*TM_GREEN, 160), width=_s(1.5))
+    _text(draw, m + 22, 160, "TOTAL_TOKENS // 全年累计词元", 19, TM_MUTED, style="mono", bold=True)
+    tok = _fmt(data["tokens"], loc)
+    _text(draw, m + 20, 198, tok, 114 if len(tok) >= 6 else 128, TM_GREEN, style="mono", bold=True)
+    _text(draw, m + 22, 344, f"EXACT: {data['tokens']:,} · TOP: {data['top_agent']} ({data['top_agent_pct']}%)", 19, TM_CYAN, style="mono", bold=True)
+    _text(draw, m + 22, 392, _fit(data["analogy_line"], 21, uw - 44, bold=True), 21, TM_AMBER, style="sans", bold=True)
+
+    kpis = [
+        ("01 会话总数", f"{data['sessions']:,}", TM_GREEN),
+        ("02 消息轮次", f"{data['messages']:,}", TM_CYAN),
+        ("03 工具调用", f"{data['tool_calls']:,}", TM_AMBER),
+        ("04 活跃天数", f"{data['active_days']} 天", TM_MAGENTA),
+        ("05 单日峰值", f"{data['max_daily']} 次", TM_CYAN),
+        ("06 战力评级", f"{data['rank_code']} ({data['radar_avg']}分)", TM_GREEN),
+    ]
+    cw = (uw - 16) / 2
+    for i, (lbl, val, col) in enumerate(kpis):
+        r, c = divmod(i, 2)
+        x1 = m + c * (cw + 16)
+        y1 = 468 + r * 184
+        draw.rounded_rectangle((_s(x1), _s(y1), _s(x1 + cw), _s(y1 + 168)), radius=_s(10), fill=TM_PANEL, outline=TM_BORDER, width=_s(1.5))
+        _text(draw, x1 + 20, y1 + 20, lbl, 19, TM_MUTED, style="sans", bold=True)
+        _text(draw, x1 + 20, y1 + 66, val, 54, col, style="mono", bold=True)
+    _text(draw, m, 1054, f'export PERSONA="{data["personality"]}"', 22, TM_CYAN, style="mono", bold=True)
+    tm_pal = [((18, 36, 28, 255), TM_GREEN, (*TM_GREEN, 180)), ((16, 32, 48, 255), TM_CYAN, (*TM_CYAN, 180)), ((40, 32, 16, 255), TM_AMBER, (*TM_AMBER, 180))]
+    _draw_tag_pills(draw, m, 1100, uw, data["tags"], tm_pal, font_size=19, pill_h=44, radius=6, gap_x=10, gap_y=12, max_rows=2)
+    return canvas
+
+
+def _tm_page_02(data: dict[str, Any]) -> Image.Image:
+    canvas, draw = _tm_base(data, 2, "top --agents --tools")
+    loc = data["locale"]
+    m = 44
+    uw = W - 2 * m
+    agents = data["agents"]
+    tot_s = sum(a["sessions"] for a in agents) or 1
+    max_s = max((a["sessions"] for a in agents), default=1) or 1
+    cols = [TM_GREEN, TM_CYAN, TM_AMBER, TM_MAGENTA, TM_CYAN]
+    draw.rounded_rectangle((_s(m), _s(140), _s(W - m), _s(660)), radius=_s(10), fill=TM_PANEL, outline=TM_BORDER, width=_s(1.5))
+    _text(draw, m + 20, 158, "PID   AGENT                SESSIONS        TOKENS", 18, TM_GREEN, style="mono", bold=True)
+    for i, a in enumerate(agents[:5]):
+        y = 208 + i * 86
+        col = cols[i % 5]
+        pct = int(round(100 * a["sessions"] / tot_s))
+        _text(draw, m + 20, y, f"100{i + 1}  {_fit(a['agent'], 23, 280, bold=True)}", 23, col, style="mono", bold=True)
+        _text(draw, W - m - 20, y, f"{a['sessions']:,} ({pct}%)  {_fmt(a['tokens'], loc)}", 21, TM_TEXT, style="mono", bold=True, anchor="ra")
+        bw = max(12, int((uw - 40) * a["sessions"] / max_s))
+        draw.rectangle((_s(m + 20), _s(y + 40), _s(W - m - 20), _s(y + 52)), fill=(24, 35, 50, 255))
+        draw.rectangle((_s(m + 20), _s(y + 40), _s(m + 20 + bw), _s(y + 52)), fill=(*col, 240))
+    draw.rounded_rectangle((_s(m), _s(680), _s(W - m), _s(1260)), radius=_s(10), fill=TM_PANEL, outline=TM_BORDER, width=_s(1.5))
+    _text(draw, m + 20, 700, "$ history | top 6 tools", 22, TM_AMBER, style="mono", bold=True)
+    tools = data["top_tools"][:6]
+    max_t = max((c for _, c in tools), default=1) or 1
+    for i, (tn, tc) in enumerate(tools):
+        y = 752 + i * 80
+        col = cols[i % 5]
+        _text(draw, m + 20, y, f"$ {_fit(tn, 22, 420, style='mono', bold=True)}", 22, TM_TEXT, style="mono", bold=True)
+        _text(draw, W - m - 20, y, f"{tc:,} 次", 20, col, style="mono", bold=True, anchor="ra")
+        bw = max(12, int((uw - 40) * tc / max_t))
+        draw.rectangle((_s(m + 20), _s(y + 38), _s(W - m - 20), _s(y + 50)), fill=(24, 35, 50, 255))
+        draw.rectangle((_s(m + 20), _s(y + 38), _s(m + 20 + bw), _s(y + 50)), fill=(*col, 240))
+    return canvas
+
+
+def _tm_page_03(data: dict[str, Any]) -> Image.Image:
+    canvas, draw = _tm_base(data, 3, "rhythm --heatmap --df")
+    loc = data["locale"]
+    m = 44
+    uw = W - 2 * m
+    draw.rounded_rectangle((_s(m), _s(140), _s(W - m), _s(320)), radius=_s(10), fill=TM_PANEL, outline=(*TM_CYAN, 160), width=_s(1.5))
+    _text(draw, m + 22, 158, "PEAK_HOUR (LOCAL)", 18, TM_CYAN, style="mono", bold=True)
+    _text(draw, m + 22, 190, f"{data['peak_hour']:02d}:00", 86, TM_GREEN, style="mono", bold=True)
+    _text(draw, W - m - 22, 198, f"MAX_BURST: {data['max_daily']} 次 ({data['busiest_date'] or '—'})", 21, TM_AMBER, style="mono", bold=True, anchor="ra")
+    _text(draw, W - m - 22, 244, f"STREAK: {data['longest_streak'] or data['active_days']} 天 · {data['peak_weekday_zh']}最忙", 20, TM_TEXT, style="sans", bold=True, anchor="ra")
+
+    draw.rounded_rectangle((_s(m), _s(338), _s(W - m), _s(614)), radius=_s(10), fill=TM_PANEL, outline=(*TM_GREEN, 150), width=_s(1.5))
+    _text(draw, m + 20, 354, "DAILY HEATMAP", 21, TM_GREEN, style="mono", bold=True)
+    tm_heat = [(20, 29, 40), (14, 68, 41), (0, 109, 50), (38, 166, 65), (57, 211, 83)]
+    _draw_annual_heatmap(draw, m + 16, 390, uw - 32, 210, data["daily_counts"], data["year"], tm_heat, TM_MUTED, cell_radius=3.0)
+
+    draw.rounded_rectangle((_s(m), _s(632), _s(W - m), _s(930)), radius=_s(10), fill=TM_PANEL, outline=TM_BORDER, width=_s(1.5))
+    _text(draw, m + 20, 648, "WEEKDAY DISTRIBUTION", 21, TM_MAGENTA, style="mono", bold=True)
+    _draw_weekday_bars(draw, m + 24, 690, uw - 48, 220, data["weekdays"], peak_rgb=TM_MAGENTA, bar_rgb=(36, 53, 75), empty_rgb=(24, 35, 50), label_rgb=TM_MUTED, radius=4)
+
+    draw.rounded_rectangle((_s(m), _s(948), _s(W - m), _s(1260)), radius=_s(10), fill=TM_PANEL, outline=TM_BORDER, width=_s(1.5))
+    _text(draw, m + 20, 966, f"$ df -h /tokens (CACHE {data['cache_pct']}%)", 21, TM_AMBER, style="mono", bold=True)
+    for i, (lbl, val, col) in enumerate((("/cache 缓存", data["cached_tokens"], TM_GREEN), ("/input 输入", data["input_tokens"], TM_CYAN), ("/output 输出", data["output_tokens"], TM_MAGENTA), ("/reason 推理", data["reasoning_tokens"], TM_AMBER))):
+        y = 1018 + i * 56
+        _text(draw, m + 20, y, lbl, 20, col, style="mono", bold=True)
+        _text(draw, W - m - 20, y, _fmt(val, loc), 22, TM_TEXT, style="mono", bold=True, anchor="ra")
+    return canvas
+
+
+def _tm_page_04(data: dict[str, Any]) -> Image.Image:
+    canvas, draw = _tm_base(data, 4, "verify --signature --export")
+    loc = data["locale"]
+    m = 44
+    uw = W - 2 * m
+    draw.rounded_rectangle((_s(m), _s(140), _s(W - m), _s(370)), radius=_s(10), fill=TM_PANEL, outline=(*TM_GREEN, 180), width=_s(1.8))
+    _text(draw, m + 22, 160, f"PERSONA :: {data['year']}", 18, TM_CYAN, style="mono", bold=True)
+    _text(draw, m + 22, 198, _fit(data["personality"], 52, 680, bold=True), 52, TM_TEXT, style="sans", bold=True)
+    _text(draw, m + 22, 276, _fit(data["analogy_line"], 21, 680, bold=True), 21, TM_GREEN, style="sans", bold=True)
+    _text(draw, W - m - 36, 224, data["rank_code"], 76, TM_GREEN, style="mono", bold=True, anchor="rm")
+    _text(draw, W - m - 36, 294, f"AVG {data['radar_avg']}/100", 19, TM_CYAN, style="mono", bold=True, anchor="rm")
+
+    draw.rounded_rectangle((_s(m), _s(388), _s(W - m), _s(940)), radius=_s(10), fill=TM_PANEL, outline=TM_BORDER, width=_s(1.5))
+    _draw_radar_chart(canvas, W / 2, 668, 136, data["radar_axes"], stroke_rgb=TM_GREEN, fill_rgba=(*TM_GREEN, 56), grid_rgb=(48, 66, 88), label_rgb=TM_TEXT, score_rgb=TM_CYAN, dot_fill_rgb=TM_BG)
+    draw = ImageDraw.Draw(canvas, "RGBA")
+
+    draw.rounded_rectangle((_s(m), _s(958), _s(W - m), _s(1260)), radius=_s(10), fill=TM_PANEL, outline=(*TM_CYAN, 160), width=_s(1.5))
+    _text(draw, m + 22, 980, "$ sha256sum --check privacy.manifest", 20, TM_CYAN, style="mono", bold=True)
+    _text(draw, m + 22, 1030, "[PASS] READ_ONLY_FS=true · 原始日志严格只读", 20, TM_GREEN, style="mono", bold=True)
+    _text(draw, m + 22, 1076, "[PASS] NETWORK_OFFLINE=true · 云端上传 0 字节", 20, TM_GREEN, style="mono", bold=True)
+    _text(draw, m + 22, 1122, "[PASS] SECRET_FILTER=active · 自动跳过密钥凭证", 20, TM_GREEN, style="mono", bold=True)
+    _text(draw, m + 22, 1184, f"TOTAL_TOKENS = {_fmt(data['tokens'], loc)} ({data['tokens']:,})", 24, TM_AMBER, style="mono", bold=True)
+    return canvas
+
+
+# ======================================================================
 # Public API & Contact Sheets
 # ======================================================================
 def render_card_series(report: Mapping[str, Any], theme: str = "Editorial") -> list[Image.Image]:
@@ -1883,6 +2039,8 @@ def render_card_series(report: Mapping[str, Any], theme: str = "Editorial") -> l
         return [_ed_page_01(data), _ed_page_02(data), _ed_page_03(data), _ed_page_04(data)]
     if theme_key == "Receipt":
         return [_rc_page_01(data), _rc_page_02(data), _rc_page_03(data), _rc_page_04(data)]
+    if theme_key == "Terminal":
+        return [_tm_page_01(data), _tm_page_02(data), _tm_page_03(data), _tm_page_04(data)]
     return [_bt_page_01(data), _bt_page_02(data), _bt_page_03(data), _bt_page_04(data)]
 
 
@@ -1959,8 +2117,8 @@ def _export_contact_sheet(paths_by_theme: Mapping[str, list[Path]], output_path:
     font_label = base._load_font(11, style="sans", bold=True, text="中文")
     font_page = base._load_font(9, style="sans", bold=True, text="中文")
 
-    draw.text((margin_x, margin_y), "智能体年鉴 · 手机端大字高密四联全览（v7）", font=font_title, fill=(242, 245, 248))
-    draw.text((width - margin_x, margin_y + 8), "三套风格 × 四页 · 1080×1350", font=font_page, fill=(148, 163, 184), anchor="ra")
+    draw.text((margin_x, margin_y), f"智能体年鉴 · {len(active_themes)} 套风格四联全览", font=font_title, fill=(242, 245, 248))
+    draw.text((width - margin_x, margin_y + 8), f"{len(active_themes)} 套风格 × 四页 · 1080×1350", font=font_page, fill=(148, 163, 184), anchor="ra")
 
     col_y = margin_y + header_h
     for col, pname in enumerate(PAGE_NAMES):

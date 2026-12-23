@@ -97,6 +97,7 @@ def test_compact_number_units_match_card_locale():
 
 def test_html_card_renderer_builds_offline_deck_with_zero_external_urls():
     from reports.html_card_renderer import build_deck_html
+    from reports.share_card_series import SH, SW, THEMES, render_card_series
 
     report = build_report(
         [
@@ -117,8 +118,13 @@ def test_html_card_renderer_builds_offline_deck_with_zero_external_urls():
         ]
     )
     html_doc = build_deck_html(report)
-    assert 'id="ed-01"' in html_doc and 'id="rc-04"' in html_doc and 'id="bt-04"' in html_doc
+    assert 'id="ed-01"' in html_doc and 'id="rc-04"' in html_doc
+    assert 'id="bt-04"' in html_doc and 'id="tm-01"' in html_doc and 'id="tm-04"' in html_doc
     assert "https://" not in html_doc and 'src="http://' not in html_doc and "url('http://" not in html_doc
     assert "03:42" in html_doc
+    assert "Terminal" in THEMES
+    tm_cards = render_card_series(report, "Terminal")
+    assert len(tm_cards) == 4
+    assert all(img.size == (SW, SH) for img in tm_cards)
 
 
