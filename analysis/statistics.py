@@ -10,10 +10,17 @@ from .topic_classifier import classify
 
 
 def _date(value: str) -> datetime | None:
+    if not value:
+        return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")) if value else None
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
+    # Convert timezone-aware timestamps (e.g. UTC +00:00) into the user's local timezone
+    # so active dates, 24h peak hours, and late-night ratios match local wall-clock time.
+    if dt.tzinfo is not None:
+        return dt.astimezone()
+    return dt
 
 
 def build_analytics(
@@ -28,8 +35,9 @@ def build_analytics(
     if start_date or end_date:
         filtered = []
         for r in rows:
-            ts = r.get("created_at") or r.get("updated_at") or ""
-            day = ts[:10] if len(ts) >= 10 else ""
+            ts = str(r.get("created_at") or r.get("updated_at") or "")
+            dt = _date(ts)
+            day = dt.date().isoformat() if dt else (ts[:10] if len(ts) >= 10 else "")
             if start_date and day and day < start_date:
                 continue
             if end_date and day and day > end_date:

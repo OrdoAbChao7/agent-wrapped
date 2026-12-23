@@ -798,3 +798,25 @@ def test_cross_platform_paths_fonts_and_headless_cli(tmp_path, monkeypatch):
     assert cli.main(["--db", str(db_file), "stats"]) == 0
     assert cli.main(["--db", str(db_file), "export", "--out", str(out_dir), "--format", "json"]) == 0
     assert (out_dir / "agent_wrapped_report.json").exists()
+
+
+def test_analytics_converts_utc_timestamps_to_local_timezone():
+    from datetime import datetime, timezone
+    from analysis.statistics import build_report
+
+    utc_str = "2026-08-30T09:15:00+00:00"
+    expected_local = datetime.fromisoformat(utc_str).astimezone()
+    rep = build_report(
+        [
+            {
+                "source_agent": "Codex CLI",
+                "created_at": utc_str,
+                "total_tokens": 1000,
+                "message_count": 2,
+                "tool_call_count": 1,
+                "title": "Timezone check",
+            }
+        ]
+    )
+    assert expected_local.hour in rep["hours"]
+    assert rep["busiest_date"] == expected_local.date().isoformat()
