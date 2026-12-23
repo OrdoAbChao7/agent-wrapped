@@ -76,3 +76,21 @@ def test_database_can_write_from_scan_worker(tmp_path):
     worker.join()
     assert len(database.all_conversations()) == 1
     database.close()
+
+
+def test_compact_number_units_match_card_locale():
+    from reports.share_card_new import _fmt_compact
+
+    # Chinese cards use 万 / 亿 / 万亿
+    assert _fmt_compact(23_909_322_549, locale="zh") == "239.1亿"
+    assert _fmt_compact(543_600_000, locale="zh") == "5.44亿"
+    assert _fmt_compact(73_914, locale="zh") == "7.39万"
+    assert _fmt_compact(20_390_000, locale="zh") == "2039万"
+    assert _fmt_compact(1_500_000_000_000, locale="zh") == "1.50万亿"
+
+    # English cards use K / M / B / T
+    assert _fmt_compact(23_909_322_549, locale="en") == "23.9B"
+    assert _fmt_compact(543_500_000, locale="en") == "543.5M"
+    assert _fmt_compact(73_914, locale="en") == "73.9K"
+    assert _fmt_compact(1_500_000_000_000, locale="en") == "1.50T"
+

@@ -65,8 +65,8 @@ def _fit(text: Any, size: int, max_w: float, *, style: str = "sans", bold: bool 
     return base._fit(str(text or ""), size, max_w, style=style, bold=bold)
 
 
-def _fmt(val: int | float) -> str:
-    return base._fmt_compact(val)
+def _fmt(val: int | float, locale: str = "zh") -> str:
+    return base._fmt_compact(val, locale=locale)
 
 
 def _overlay(canvas: Image.Image, fn, box: tuple[float, float, float, float] | None = None) -> None:
@@ -527,8 +527,8 @@ def draw_rc_punch_card(
         (_s(x), _s(y + cut)),
     ]
     draw.polygon(poly, fill=(246, 241, 229, 255), outline=(*RC_INK, 200))
-    _text(draw, x + 18, y + 8, "IBM-STYLE 穿孔月历卡", 11, RC_MUTED, style="sans", bold=True)
-    _text(draw, x + w - 12, y + 8, "12 MONTHS · 5 LEVELS", 10, RC_FAINT, style="mono", anchor="ra")
+    _text(draw, x + 18, y + 8, "复古穿孔月历卡", 11, RC_MUTED, style="sans", bold=True)
+    _text(draw, x + w - 12, y + 8, "12 个月 · 5 级强度", 10, RC_FAINT, style="sans", anchor="ra")
 
     vals = (monthly + [0] * 12)[:12]
     peak = max(vals) if any(vals) else 1

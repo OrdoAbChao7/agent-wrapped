@@ -92,8 +92,8 @@ def _fit(text: Any, size: int, max_w: float, *, style: str = "sans", bold: bool 
     return base._fit(str(text or ""), size, max_w, style=style, bold=bold)
 
 
-def _fmt(val: int | float) -> str:
-    return base._fmt_compact(val)
+def _fmt(val: int | float, locale: str = "zh") -> str:
+    return base._fmt_compact(val, locale=locale)
 
 
 def _derive_title(data: Mapping[str, Any]) -> str:
@@ -233,10 +233,12 @@ def _extract_deck_data(report: Mapping[str, Any]) -> dict[str, Any]:
         (data["monthly"].index(max(data["monthly"])) + 1) if any(data["monthly"]) else 0
     )
 
+    data["locale"] = str(report.get("locale") or "zh")
+    loc = data["locale"]
     # Human-readable fun analogies (strictly derived from real numbers)
     books_equiv = total // 500_000
-    if books_equiv >= 100_000:
-        books_str = f"≈ 精读 {_fmt(books_equiv)} 本《三体》"
+    if books_equiv >= 10_000:
+        books_str = f"≈ 精读 {_fmt(books_equiv, loc)} 本《三体》"
     elif books_equiv >= 1:
         books_str = f"≈ 精读 {books_equiv:,} 本《三体》"
     elif total > 0:
@@ -246,7 +248,7 @@ def _extract_deck_data(report: Mapping[str, Any]) -> dict[str, Any]:
 
     code_lines = out_tok // 15
     if code_lines >= 1:
-        code_str = f"生成约 {_fmt(code_lines)} 行代码"
+        code_str = f"生成约 {_fmt(code_lines, loc)} 行代码"
     elif data["messages"] > 0:
         code_str = f"沉淀 {data['messages']:,} 轮对话"
     else:
@@ -986,8 +988,10 @@ def _ed_page_01(data: dict[str, Any]) -> Image.Image:
     _text(draw, m + 280, 153, f"评级 {data['rank_code']} · 缓存 {data['cache_pct']}%", 12, ED_OCHRE, style="sans", bold=True, anchor="mm")
 
     _text(draw, m + 34, 186, "多智能体年度档案。", 46, ED_CREAM, style="serif", bold=True)
-    _text(draw, m + 34, 246, "全年累计处理词元（Token）", 14, (194, 188, 178), style="sans", bold=True)
-    _text(draw, m + 32, 268, _fmt(data["tokens"]), 116, ED_CREAM, style="display", bold=True)
+    _text(draw, m + 34, 246, "全年累计处理词元总量", 14, (194, 188, 178), style="sans", bold=True)
+    tok_hero = _fmt(data["tokens"], data["locale"])
+    hero_sz = 94 if len(tok_hero) >= 6 else 108
+    _text(draw, m + 32, 276, tok_hero, hero_sz, ED_CREAM, style="display", bold=True)
     _text(draw, m + 34, 400, f"精确记录 {data['tokens']:,} 词元  ·  覆盖 {data['agent_count']} 个本地智能体", 15, (230, 146, 118), style="sans", bold=True)
 
     # Bottom Analogy Strip inside Hero
@@ -1538,8 +1542,9 @@ def _rc_page_01(data: dict[str, Any]) -> Image.Image:
 
     # High-Contrast Inverted Thermal Total Banner
     draw.rectangle((_s(pad_l), _s(332), _s(pad_r), _s(504)), fill=(*RC_INK, 255))
-    _text(draw, mid, 350, "全年累计处理词元总量（TOKEN TOTAL）", 13, (190, 186, 178), style="sans", bold=True, anchor="ma")
-    _text(draw, mid, 372, _fmt(data["tokens"]), 98, RC_PAPER, style="mono", bold=True, anchor="ma")
+    _text(draw, mid, 350, "全年累计处理词元总量", 13, (190, 186, 178), style="sans", bold=True, anchor="ma")
+    rc_tok = _fmt(data["tokens"], data["locale"])
+    _text(draw, mid, 378, rc_tok, 84 if len(rc_tok) >= 6 else 96, RC_PAPER, style="mono", bold=True, anchor="ma")
     _text(draw, mid, 474, f"精确账面：{data['tokens']:,} 词元  |  缓存节流 {data['cache_pct']}%", 13, (244, 152, 138), style="sans", bold=True, anchor="ma")
 
     # Fun Human Analogy Receipt Line
@@ -1958,8 +1963,9 @@ def _bt_page_01(data: dict[str, Any]) -> Image.Image:
     _text(draw, m + 436, 138, f"{data['rank_code']} · 战力 {data['radar_avg']}", 13, (199, 210, 254), style="sans", bold=True, anchor="mm")
 
     _text(draw, m + 34, 182, "这一年，本地智能体共为你处理", 19, (203, 213, 225), style="sans")
-    _text(draw, m + 32, 214, _fmt(data["tokens"]), 116, BT_WHITE, style="display", bold=True)
-    _text(draw, m + 36, 344, f"全年累计词元（精确 {data['tokens']:,}）", 15, (125, 211, 252), style="sans", bold=True)
+    bt_tok = _fmt(data["tokens"], data["locale"])
+    _text(draw, m + 32, 222, bt_tok, 96 if len(bt_tok) >= 6 else 112, BT_WHITE, style="display", bold=True)
+    _text(draw, m + 36, 346, f"全年累计词元（精确 {data['tokens']:,}）", 15, (125, 211, 252), style="sans", bold=True)
 
     # Bottom Glass Analogy & Spotlight Ribbon inside Hero
     _text(draw, m + 54, 444, _fit(data["analogy_line"], 16, uw - 340, bold=True), 16, BT_WHITE, style="sans", bold=True, anchor="lm")

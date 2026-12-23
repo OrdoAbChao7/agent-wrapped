@@ -264,15 +264,41 @@ def _fit(text: str, size: int, max_w: float, style: str = "sans", bold: bool = F
     return s + "…"
 
 
-def _fmt_compact(value: int | float) -> str:
+def _fmt_compact(value: int | float, locale: str = "zh") -> str:
+    """Format compact numbers according to card language (`zh`: 万/亿/万亿, `en`: K/M/B/T)."""
     n = float(value or 0)
-    if n >= 1_000_000_000:
-        return f"{n / 1_000_000_000:.2f}B" if n < 10_000_000_000 else f"{n / 1_000_000_000:.1f}B"
-    if n >= 1_000_000:
-        return f"{n / 1_000_000:.2f}M" if n < 10_000_000 else f"{n / 1_000_000:.1f}M"
-    if n >= 10_000:
-        return f"{n / 1_000:.1f}K"
-    return f"{int(round(n)):,}"
+    sign = "-" if n < 0 else ""
+    a = abs(n)
+    if str(locale or "zh").lower().startswith("en"):
+        if a >= 1_000_000_000_000:
+            return f"{sign}{a / 1_000_000_000_000:.2f}T" if a < 10_000_000_000_000 else f"{sign}{a / 1_000_000_000_000:.1f}T"
+        if a >= 1_000_000_000:
+            return f"{sign}{a / 1_000_000_000:.2f}B" if a < 10_000_000_000 else f"{sign}{a / 1_000_000_000:.1f}B"
+        if a >= 1_000_000:
+            return f"{sign}{a / 1_000_000:.2f}M" if a < 10_000_000 else f"{sign}{a / 1_000_000:.1f}M"
+        if a >= 10_000:
+            return f"{sign}{a / 1_000:.1f}K"
+        return f"{sign}{int(round(a)):,}"
+
+    # Chinese myriad scale: 万 (10^4), 亿 (10^8), 万亿 (10^12)
+    if a >= 1_000_000_000_000:
+        v = a / 1_000_000_000_000
+        return f"{sign}{v:.2f}万亿" if v < 10 else f"{sign}{v:.1f}万亿"
+    if a >= 100_000_000:
+        v = a / 100_000_000
+        if v >= 1000:
+            return f"{sign}{v:.0f}亿"
+        if v >= 10:
+            return f"{sign}{v:.1f}亿"
+        return f"{sign}{v:.2f}亿"
+    if a >= 10_000:
+        v = a / 10_000
+        if v >= 100:
+            return f"{sign}{v:.0f}万"
+        if v >= 10:
+            return f"{sign}{v:.1f}万"
+        return f"{sign}{v:.2f}万"
+    return f"{sign}{int(round(a)):,}"
 
 
 def _extract_metrics(report: Mapping[str, Any]) -> dict[str, Any]:
