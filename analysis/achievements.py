@@ -12,7 +12,7 @@ def achievements(summary: dict) -> list[str]:
     if summary.get("max_daily_conversations", 0) >= 50:
         badges.append(f"单日最高并发对话 {summary['max_daily_conversations']} 次")
     if summary.get("max_tokens", 0) >= 100_000:
-        badges.append("单次深度会话突破十万词元")
+        badges.append("单次深度会话突破十万 Token")
     if summary.get("topics", {}).get("编程", 0) > 0:
         badges.append("编程与工程任务占比最高")
     if summary.get("late_night_count", 0) > 0:

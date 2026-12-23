@@ -24,7 +24,7 @@ alpha compositing and graceful empty/extreme data handling:
    13. draw_bt_aurora_panel        — 多色域 Apple Keynote 极光毛玻璃主卡
    14. draw_bt_activity_rings      — Apple Watch 风格三环闭合进度环
    15. draw_bt_radial_halo_clock   — 24 小时极光径向光环钟
-   16. draw_bt_token_flow_ribbon   — 三次贝塞尔柔光词元流向丝带
+   16. draw_bt_token_flow_ribbon   — 三次贝塞尔柔光 Token 流向丝带
    17. draw_bt_bubble_cluster      — 瓷光立体引力气泡阵营图
    18. draw_bt_holo_rank_badge     — 全息虹彩玻璃评级铭牌
 """
@@ -343,7 +343,7 @@ def draw_ed_token_mosaic(
     active = [(lbl, max(0, int(v)), col) for lbl, v, col in parts if v > 0]
     draw.rectangle((_s(x), _s(y), _s(x + w), _s(y + h)), fill=(232, 226, 216, 255), outline=(*ED_INK, 240), width=_s(2))
     if not active:
-        _text(draw, x + w / 2, y + h / 2, "暂无词元数据", 13, ED_MUTED, style="sans", anchor="mm")
+        _text(draw, x + w / 2, y + h / 2, "暂无 Token 数据", 13, ED_MUTED, style="sans", anchor="mm")
         return
     tot = sum(v for _, v, _ in active) or 1
     # Sort largest first for dramatic Mondrian layout
@@ -651,7 +651,7 @@ def draw_rc_letterpress_treemap(
     first = top5[0]
     w1 = max(w * 0.42, min(w * 0.58, w * (max(1, first["tokens"]) / tot)))
     draw.rectangle((_s(x), _s(y), _s(x + w1), _s(y + h)), fill=(*RC_INK, 240), outline=(*RC_PAPER, 255), width=_s(1.5))
-    _text(draw, x + 12, y + 12, "01 主力词元", 11, (226, 152, 138), style="sans", bold=True)
+    _text(draw, x + 12, y + 12, "01 主力 Token", 11, (226, 152, 138), style="sans", bold=True)
     _text(draw, x + 12, y + 32, _fit(first["agent"], 16, w1 - 24, bold=True), 16, RC_PAPER, style="sans", bold=True)
     _text(draw, x + 12, y + h - 16, f"{_fmt(first['tokens'])} ({int(round(100 * first['tokens'] / tot))}%)", 13, RC_PAPER, style="mono", bold=True, anchor="lb")
 
@@ -1025,7 +1025,7 @@ def export_component_catalog(data: Mapping[str, Any], output_path: str | Path) -
             draw.rounded_rectangle((_s(tx), _s(ty), _s(tx + tw), _s(ty + tile_h)), radius=_s(12), fill=(255, 255, 255, 195 if r_idx != 2 else 255), outline=(204, 208, 214, 220), width=_s(1))
 
             if r_idx == 0:
-                names = ["01 包豪斯几何分割丝带", "02 24H 极坐标玫瑰钟盘", "03 多智能体引力星轨图", "04 孔版锯齿朱红战力纹章", "05 蒙德里安词元比例色块", "06 瑞士精密游标连击尺"]
+                names = ["01 包豪斯几何分割丝带", "02 24H 极坐标玫瑰钟盘", "03 多智能体引力星轨图", "04 孔版锯齿朱红战力纹章", "05 蒙德里安 Token 比例色块", "06 瑞士精密游标连击尺"]
                 _text(draw, tx + 14, ty + 10, names[t_idx], 12, ED_VERMILION if t_idx in (0, 3) else ED_INK, style="sans", bold=True)
                 if t_idx == 0:
                     draw_ed_bauhaus_ribbon(draw, tx + 16, ty + 48, tw - 32, 34)
@@ -1065,7 +1065,7 @@ def export_component_catalog(data: Mapping[str, Any], output_path: str | Path) -
                     draw_rc_letterpress_treemap(draw, tx + 16, ty + 36, tw - 32, 120, data["agents"])
 
             else:
-                names = ["13 多色域极光毛玻璃主卡", "14 三环闭合极光进度环", "15 24H 极光径向光环钟", "16 贝塞尔柔光词元流向带", "17 瓷光立体引力气泡簇", "18 全息虹彩玻璃评级铭牌"]
+                names = ["13 多色域极光毛玻璃主卡", "14 三环闭合极光进度环", "15 24H 极光径向光环钟", "16 贝塞尔柔光 Token 流向带", "17 瓷光立体引力气泡簇", "18 全息虹彩玻璃评级铭牌"]
                 _text(draw, tx + 14, ty + 10, names[t_idx], 12, BT_BLUE if t_idx % 2 == 0 else BT_INDIGO, style="sans", bold=True)
                 if t_idx == 0:
                     sub_w = (tw - 44) / 3

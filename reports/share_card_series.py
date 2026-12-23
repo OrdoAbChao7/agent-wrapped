@@ -764,10 +764,10 @@ def _ed_page_01(data: dict[str, Any]) -> Image.Image:
     draw.rectangle((_s(m + 240), _s(104), _s(m + 456), _s(142)), fill=(38, 38, 34, 240), outline=(*ED_OCHRE, 220), width=_s(1.5))
     _text(draw, m + 348, 123, f"评级 {data['rank_code']} · 缓存 {data['cache_pct']}%", 18, ED_OCHRE, style="sans", bold=True, anchor="mm")
 
-    _text(draw, m + 26, 162, "全年累计处理词元", 22, (206, 200, 190), style="sans", bold=True)
+    _text(draw, m + 26, 162, "全年累计处理 Token", 22, (206, 200, 190), style="sans", bold=True)
     tok_hero = _fmt(data["tokens"], loc)
     _text(draw, m + 24, 198, tok_hero, 118 if len(tok_hero) >= 6 else 134, ED_CREAM, style="display", bold=True)
-    _text(draw, m + 26, 346, f"精确 {data['tokens']:,} 词元 · {data['agent_count']} 个本地平台", 20, (238, 156, 126), style="sans", bold=True)
+    _text(draw, m + 26, 346, f"精确 {data['tokens']:,} Token · {data['agent_count']} 个本地平台", 20, (238, 156, 126), style="sans", bold=True)
 
     # Bottom High-Contrast Analogy Strip inside Hero
     draw.rectangle((_s(m), _s(406), _s(W - m), _s(480)), fill=(16, 16, 14, 238))
@@ -841,7 +841,7 @@ def _ed_page_02(data: dict[str, Any]) -> Image.Image:
 
     _text(draw, m + 224, 102, "年度王牌搭档", 19, ED_OCHRE, style="sans", bold=True)
     _text(draw, m + 224, 136, _fit(data["top_agent"], 52, 500, bold=True), 52, ED_CREAM, style="sans", bold=True)
-    _text(draw, m + 224, 212, f"{agents[0]['sessions']:,} 次会话 · {top_tok} 词元" if agents else "暂无记录", 22, (234, 158, 132), style="sans", bold=True)
+    _text(draw, m + 224, 212, f"{agents[0]['sessions']:,} 次会话 · {top_tok} Token" if agents else "暂无记录", 22, (234, 158, 132), style="sans", bold=True)
     _text(draw, m + 224, 258, f"接入 {data['agent_count']} 个智能体 · {_fmt(data['tool_calls'], loc)} 次工具", 19, (190, 184, 174), style="sans")
 
     draw.rectangle((_s(W - m - 238), _s(94), _s(W - m - 14), _s(312)), fill=(*ED_PAPER, 255))
@@ -850,7 +850,7 @@ def _ed_page_02(data: dict[str, Any]) -> Image.Image:
 
     # Top 5 Platforms Leaderboard (y=340..730)
     _text(draw, m, 344, "全平台协作排行榜", 26, ED_INK, style="sans", bold=True)
-    _text(draw, W - m, 350, "会话占比  /  词元总量", 18, ED_MUTED, style="sans", bold=True, anchor="ra")
+    _text(draw, W - m, 350, "会话占比  /  Token 总量", 18, ED_MUTED, style="sans", bold=True, anchor="ra")
     draw.line((_s(m), _s(384), _s(W - m), _s(384)), fill=(*ED_INK, 255), width=_s(2.5))
 
     max_s = max((a["sessions"] for a in agents), default=1) or 1
@@ -1004,7 +1004,7 @@ def _ed_page_03(data: dict[str, Any]) -> Image.Image:
     draw = ImageDraw.Draw(canvas, "RGBA")
 
     draw.rectangle((_s(brx), _s(934), _s(W - m), _s(1278)), fill=(248, 245, 238, 245), outline=(*ED_INK, 235), width=_s(1.6))
-    _text(draw, brx + 22, 950, "词元构成与缓存", 24, ED_INK, style="sans", bold=True)
+    _text(draw, brx + 22, 950, "Token 构成与缓存", 24, ED_INK, style="sans", bold=True)
     _text(draw, W - m - 22, 954, f"命中 {data['cache_pct']}%", 21, ED_VERMILION, style="sans", bold=True, anchor="ra")
     parts = [
         ("缓存命中", data["cached_tokens"], ED_VERMILION),
@@ -1195,10 +1195,10 @@ def _rc_page_01(data: dict[str, Any]) -> Image.Image:
 
     # Inverted High-Contrast Thermal Total Banner (y=270..452)
     draw.rectangle((_s(pad_l), _s(270), _s(pad_r), _s(452)), fill=(*RC_INK, 255))
-    _text(draw, mid, 286, "全年累计处理词元总量", 18, (200, 194, 184), style="sans", bold=True, anchor="ma")
+    _text(draw, mid, 286, "全年累计处理 Token 总量", 18, (200, 194, 184), style="sans", bold=True, anchor="ma")
     rc_tok = _fmt(data["tokens"], loc)
     _text(draw, mid, 316, rc_tok, 96 if len(rc_tok) >= 6 else 110, RC_PAPER, style="mono", bold=True, anchor="ma")
-    _text(draw, mid, 422, f"精确 {data['tokens']:,} 词元 · 缓存节流 {data['cache_pct']}%", 18, (246, 158, 144), style="sans", bold=True, anchor="ma")
+    _text(draw, mid, 422, f"精确 {data['tokens']:,} Token · 缓存节流 {data['cache_pct']}%", 18, (246, 158, 144), style="sans", bold=True, anchor="ma")
 
     draw.rectangle((_s(pad_l), _s(462), _s(pad_r), _s(512)), fill=(242, 237, 228, 255), outline=(210, 204, 192, 255), width=_s(1.2))
     _text(draw, mid, 487, _fit(data["analogy_line"], 21, uw - 24, bold=True), 21, RC_INK, style="sans", bold=True, anchor="mm")
@@ -1380,7 +1380,7 @@ def _rc_page_03(data: dict[str, Any]) -> Image.Image:
     draw = ImageDraw.Draw(canvas, "RGBA")
 
     draw.line((_s(brx - 12), _s(852), _s(brx - 12), _s(1240)), fill=(220, 214, 204, 255), width=_s(1.2))
-    _text(draw, brx, 848, "词元与缓存减免", 23, RC_INK, style="sans", bold=True)
+    _text(draw, brx, 848, "Token 与缓存减免", 23, RC_INK, style="sans", bold=True)
     rows = [
         ("原始输入", _fmt(data["input_tokens"], loc), RC_INK),
         ("模型输出", _fmt(data["output_tokens"], loc), RC_INK),
@@ -1394,7 +1394,7 @@ def _rc_page_03(data: dict[str, Any]) -> Image.Image:
         y += 54
 
     draw.line((_s(brx), _s(1124), _s(pad_r), _s(1124)), fill=(*RC_INK, 220), width=_s(2))
-    _text(draw, brx, 1146, "净计总词元", 24, RC_INK, style="sans", bold=True)
+    _text(draw, brx, 1146, "净计总 Token", 24, RC_INK, style="sans", bold=True)
     _text(draw, pad_r, 1138, _fmt(data["tokens"], loc), 42, RC_INK, style="mono", bold=True, anchor="ra")
     _text(draw, brx, 1204, _fit(data["analogy_line"], 17, pad_r - brx, bold=True), 17, RC_BLUE, style="sans", bold=True)
 
@@ -1445,7 +1445,7 @@ def _rc_page_04(data: dict[str, Any]) -> Image.Image:
     _rc_dashed(draw, 774, "-")
 
     # Summary Totals + Red Stamp + Postmark (y=802..1054)
-    _text(draw, pad_l, 808, "年度总计词元", 24, RC_MUTED, style="sans", bold=True)
+    _text(draw, pad_l, 808, "年度总计 Token", 24, RC_MUTED, style="sans", bold=True)
     _text(draw, pad_r, 796, _fmt(data["tokens"], loc), 54, RC_INK, style="mono", bold=True, anchor="ra")
     _text(draw, pad_l, 872, "云端上传字节", 20, RC_MUTED, style="sans", bold=True)
     _text(draw, pad_r, 872, "0 字节（严格只读离线）", 21, RC_RED, style="sans", bold=True, anchor="ra")
@@ -1537,10 +1537,10 @@ def _bt_page_01(data: dict[str, Any]) -> Image.Image:
     _text(draw, m + 331, 118, f"缓存命中 {data['cache_pct']}%", 18, (167, 243, 208), style="sans", bold=True, anchor="mm")
     _text(draw, m + 523, 118, f"{data['rank_code']} · {data['radar_avg']}分", 18, (199, 210, 254), style="sans", bold=True, anchor="mm")
 
-    _text(draw, m + 28, 158, "全年累计处理词元", 23, (203, 213, 225), style="sans", bold=True)
+    _text(draw, m + 28, 158, "全年累计处理 Token", 23, (203, 213, 225), style="sans", bold=True)
     bt_tok = _fmt(data["tokens"], loc)
     _text(draw, m + 26, 194, bt_tok, 118 if len(bt_tok) >= 6 else 134, BT_WHITE, style="display", bold=True)
-    _text(draw, m + 28, 340, f"精确 {data['tokens']:,} 词元", 20, (125, 211, 252), style="sans", bold=True)
+    _text(draw, m + 28, 340, f"精确 {data['tokens']:,} Token", 20, (125, 211, 252), style="sans", bold=True)
 
     _text(draw, m + 46, 415, _fit(data["analogy_line"], 22, uw - 290, bold=True), 22, BT_WHITE, style="sans", bold=True, anchor="lm")
     _text(draw, W - m - 46, 415, f"主力：{data['top_agent']}", 19, (167, 243, 208), style="sans", bold=True, anchor="rm")
@@ -1774,7 +1774,7 @@ def _bt_page_03(data: dict[str, Any]) -> Image.Image:
 
     base._rounded_card_with_shadow(canvas, (rx2, 930, W - m, 1286), 26, BT_CARD_SOLID, BT_BORDER, shadow_alpha=14, shadow_offset=6, shadow_blur=16)
     draw = ImageDraw.Draw(canvas, "RGBA")
-    _text(draw, rx2 + 24, 948, "词元流向与缓存", 24, BT_INK, style="sans", bold=True)
+    _text(draw, rx2 + 24, 948, "Token 流向与缓存", 24, BT_INK, style="sans", bold=True)
     draw.rounded_rectangle((_s(W - m - 246), _s(944), _s(W - m - 22), _s(980)), radius=_s(18), fill=(236, 253, 245, 255))
     _text(draw, W - m - 134, 962, f"省 {_fmt(data['cached_tokens'], loc)} ({data['cache_pct']}%)", 17, BT_EMERALD, style="sans", bold=True, anchor="mm")
     art.draw_bt_token_flow_ribbon(canvas, rx2 + 16, 1004, brw - 32, 260, data["input_tokens"], data["cached_tokens"], data["output_tokens"], data["reasoning_tokens"])
@@ -1800,7 +1800,7 @@ def _bt_page_04(data: dict[str, Any]) -> Image.Image:
     _text(draw, m + 26, 224, _fit(data["analogy_line"], 21, 680, bold=True), 21, (199, 210, 254), style="sans", bold=True)
 
     chips = [
-        (f"词元 {_fmt(data['tokens'], loc)}", (37, 99, 235, 120), (219, 234, 254)),
+        (f"Token {_fmt(data['tokens'], loc)}", (37, 99, 235, 120), (219, 234, 254)),
         (f"{data['sessions']:,} 会话", (79, 70, 229, 120), (224, 231, 255)),
         (f"{data['active_days']} 活跃日", (5, 150, 105, 120), (209, 250, 229)),
     ]
@@ -1912,7 +1912,7 @@ def _tm_page_01(data: dict[str, Any]) -> Image.Image:
     m = 44
     uw = W - 2 * m
     draw.rounded_rectangle((_s(m), _s(140), _s(W - m), _s(450)), radius=_s(12), fill=TM_PANEL, outline=(*TM_GREEN, 160), width=_s(1.5))
-    _text(draw, m + 22, 160, "TOTAL_TOKENS // 全年累计词元", 19, TM_MUTED, style="mono", bold=True)
+    _text(draw, m + 22, 160, "TOTAL_TOKENS // 全年累计 Token", 19, TM_MUTED, style="mono", bold=True)
     tok = _fmt(data["tokens"], loc)
     _text(draw, m + 20, 198, tok, 114 if len(tok) >= 6 else 128, TM_GREEN, style="mono", bold=True)
     _text(draw, m + 22, 344, f"EXACT: {data['tokens']:,} · TOP: {data['top_agent']} ({data['top_agent_pct']}%)", 19, TM_CYAN, style="mono", bold=True)
