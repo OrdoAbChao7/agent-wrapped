@@ -26,7 +26,7 @@ agent-wrapped-gui = "app:main"
 py-modules = ["app", "cli"]
 
 [tool.setuptools.packages.find]
-include = ["adapters*", "analysis*", "discovery*", "reports*", "storage*", "ui*"]
+include = ["adapters*", "analysis*", "discovery*", "evals*", "reports*", "storage*", "ui*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

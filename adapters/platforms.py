@@ -14,6 +14,7 @@ from .generic_json import GenericJSONAdapter
 from .opencode import OpenCodeAdapter
 from .pi_agent import PiAgentAdapter
 from .placeholders import PENDING_PLATFORM_SPECS, PlaceholderAdapter, pending_platform_adapters
+from .standard_jsonl import StandardHarnessAdapter
 
 # Kept for backward compatibility with existing references
 PLATFORM_SPECS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -70,6 +71,7 @@ def real_adapters() -> list[BaseAdapter]:
         OpenCodeAdapter(),
         AntigravityAdapter(),
         PiAgentAdapter(),
+        StandardHarnessAdapter(),
         ChatGPTAdapter(),
     ]
 

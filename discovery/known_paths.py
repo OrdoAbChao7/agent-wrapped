@@ -61,6 +61,7 @@ AGENT_HINTS: dict[str, tuple[str, ...]] = {
     "OpenCode": ("opencode",),
     "Antigravity": ("antigravity",),
     "Pi Agent": (".pi", "pi-agent"),
+    "Custom Harness": ("agent-wrapped", "harness"),
     "Kimi": ("kimi", "moonshot"),
     "豆包": ("doubao", "bytedance"),
     "通义千问": ("qwen", "tongyi"),

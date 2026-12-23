@@ -27,6 +27,8 @@ uv run python cli.py discover
 uv run python cli.py scan --yes
 uv run python cli.py stats
 uv run python cli.py export --out ./exports --format all
+uv run python cli.py probe <未知文件或目录>   # 脱敏结构嗅探（不输出正文）
+uv run python cli.py eval                    # 四维迁移与识别准确率评测套件
 ```
 
 ### 传统 `venv + pip` 方式
@@ -68,7 +70,8 @@ pytest -q
 5. **OpenCode** (`adapters/opencode.py`)：严格只读模式 (`mode=ro`, `PRAGMA query_only=ON`) 读取 `OPENCODE_DATA_DIR` / `XDG_DATA_HOME/opencode` / `~/.local/share/opencode` 下的 `opencode.db`（`session` / `message` / `part`），提取文本、工具调用与原生精确 Token。
 6. **Antigravity** (`adapters/antigravity.py`)：流式只读解析 `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`（跳过 `transcript_full.jsonl` 避免重复），提取 `USER_INPUT`、`PLANNER_RESPONSE`、模型名、精确 Token（含缓存命中）与 `tool_calls`。
 7. **Pi Agent** (`adapters/pi_agent.py`)：流式只读解析 `~/.pi/agent/sessions/**/*.jsonl`（及 `PI_CODING_AGENT_DIR`），提取会话、模型切换、工具调用/结果与原生精确 Token（含缓存读取与推理 Token）。
-8. **ChatGPT 官方导出** (`adapters/chatgpt.py`)：支持导入官方导出的 `conversations.json` 与 `.zip` 压缩包（内存只读解压，不落盘，支持 `mapping` 树顺序还原）。
+8. **自建 Agent / Harness 标准协议** (`adapters/standard_jsonl.py`, `agent-wrapped/v1`)：支持任何自建 Agent 或 Harness 按统一 JSONL 契约写入 `~/.agent-wrapped/logs/*.jsonl`（或 `AGENT_WRAPPED_LOGS_DIR` / `--path`），零改代码即可以 0.99 置信度被准确识别、统计与出卡。
+9. **ChatGPT 官方导出** (`adapters/chatgpt.py`)：支持导入官方导出的 `conversations.json` 与 `.zip` 压缩包（内存只读解压，不落盘，支持 `mapping` 树顺序还原）。
 
 ### 待适配数据源（安全跳过，不伪造解析）
 

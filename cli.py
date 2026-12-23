@@ -24,6 +24,7 @@ if sys.version_info < (3, 11):
 
 from adapters.registry import pending_adapters, supported_adapters
 from analysis.statistics import build_analytics
+from discovery.probe import probe_target
 from discovery.scanner import DiscoveryScanner, ScanPipeline
 from reports.exporter import export_csv, export_json, export_markdown, export_share_card_series
 from reports.share_card_new import font_diagnostics
@@ -178,6 +179,62 @@ def cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_probe(args: argparse.Namespace) -> int:
+    reports = []
+    if args.from_db:
+        db = Database(default_db_path(args.db))
+        try:
+            unparsed = [s for s in db.list_scan_states(include_inactive=False) if s.get("status") in {"unparsed", "error"}]
+        finally:
+            db.close()
+        for st in unparsed[: args.limit]:
+            reports.extend(probe_target(Path(st["source_file"]), limit=1))
+    else:
+        if not args.target:
+            print("请提供文件/目录路径，或传入 `--from-db` 嗅探当前索引中的待适配文件。")
+            return 1
+        reports = probe_target(Path(args.target).expanduser(), limit=args.limit)
+
+    if args.json:
+        print(json.dumps([r.to_dict() for r in reports], ensure_ascii=False, indent=2))
+        return 0
+    if not reports:
+        print("未找到可嗅探的安全候选文件。")
+        return 0
+
+    print(f"=== 脱敏格式嗅探报告（共 {len(reports)} 个文件，绝不输出任何正文） ===")
+    for r in reports:
+        match_str = f"{r.matched_adapter} ({r.matched_agent}, {r.confidence:.2f})" if r.matched_adapter else "未匹配 (unparsed)"
+        print(f"\n• {r.file_name} [{r.file_kind}, {r.file_size:,} B] -> {match_str}")
+        if r.top_level_keys:
+            print(f"    顶层字段: {', '.join(r.top_level_keys[:15])}")
+        if r.record_types:
+            print(f"    记录类型: {', '.join(r.record_types[:12])}")
+        if r.usage_keys:
+            print(f"    用量键名: {', '.join(r.usage_keys[:12])}")
+        if r.sqlite_tables:
+            tbl_preview = ", ".join(f"{t}({len(cols)}列)" for t, cols in list(r.sqlite_tables.items())[:8])
+            print(f"    SQLite表: {tbl_preview}")
+        print(f"    建议:     {r.recommendation}")
+    return 0
+
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    from evals.run_migration_eval import format_markdown, run_all_evals
+
+    report = run_all_evals(full_cards=args.full_cards)
+    if args.out:
+        out = Path(args.out).expanduser()
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "eval_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        (out / "eval_report.md").write_text(format_markdown(report), encoding="utf-8")
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(format_markdown(report))
+    return 0 if report["overall_passed"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agent-wrapped",
@@ -213,6 +270,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_ex.add_argument("--out", default="exports", help="输出目录（默认 ./exports）")
     p_ex.add_argument("--format", choices=["all", "json", "csv", "markdown", "cards"], default="all")
     p_ex.set_defaults(func=cmd_export)
+
+    p_pr = sub.add_parser("probe", help="脱敏嗅探未知/自建 Harness 文件结构（绝不输出正文）")
+    p_pr.add_argument("target", nargs="?", default=None, help="要嗅探的文件或目录路径")
+    p_pr.add_argument("--from-db", action="store_true", help="直接嗅探本地索引中所有 unparsed/error 文件")
+    p_pr.add_argument("--limit", type=int, default=15, help="最多嗅探文件数（默认 15）")
+    p_pr.add_argument("--json", action="store_true", help="以 JSON 输出")
+    p_pr.set_defaults(func=cmd_probe)
+
+    p_ev = sub.add_parser("eval", help="运行四维迁移与识别准确率评测套件")
+    p_ev.add_argument("--out", default=None, help="可选：保存 eval_report.json 与 eval_report.md 的目录")
+    p_ev.add_argument("--full-cards", action="store_true", help="对 6 组极端数据全量渲染 3 套×4 页（共 72 页）")
+    p_ev.add_argument("--json", action="store_true", help="以 JSON 输出")
+    p_ev.set_defaults(func=cmd_eval)
     return parser
 
 

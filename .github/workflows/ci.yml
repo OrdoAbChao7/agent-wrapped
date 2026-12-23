@@ -40,3 +40,6 @@ jobs:
 
       - name: Run unit test suite
         run: pytest -q
+
+      - name: Run 4D migration & recognition evaluation suite
+        run: python cli.py eval

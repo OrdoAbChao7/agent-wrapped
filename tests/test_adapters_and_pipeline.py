@@ -820,3 +820,65 @@ def test_analytics_converts_utc_timestamps_to_local_timezone():
     )
     assert expected_local.hour in rep["hours"]
     assert rep["busiest_date"] == expected_local.date().isoformat()
+
+
+def test_standard_v1_harness_adapter_and_privacy_safe_probe(tmp_path):
+    import cli
+    from adapters.standard_jsonl import StandardHarnessAdapter
+    from discovery.probe import probe_file
+
+    v1_file = tmp_path / "custom_harness.jsonl"
+    v1_file.write_text(
+        '{"schema":"agent-wrapped/v1","type":"session","agent":"MyOpenHarness","session_id":"s-99","title":"Harness Eval","project_path":"E:/Work/harness","model":"r1-custom","timestamp":"2026-08-10T12:00:00Z"}\n'
+        '{"schema":"agent-wrapped/v1","type":"turn","session_id":"s-99","role":"user","content":"Run benchmark","timestamp":"2026-08-10T12:00:01Z"}\n'
+        '{"schema":"agent-wrapped/v1","type":"turn","session_id":"s-99","role":"assistant","content":"Benchmark done","usage":{"input_tokens":1500,"cached_input_tokens":4500,"output_tokens":200,"reasoning_tokens":50,"total_tokens":6200},"tool_calls":[{"tool_name":"run_eval","input_summary":"suite=4d","success":true}],"timestamp":"2026-08-10T12:00:05Z"}\n',
+        encoding="utf-8",
+    )
+    adp = StandardHarnessAdapter()
+    det = adp.detect(v1_file)
+    assert det.matched is True
+    assert det.agent_name == "MyOpenHarness"
+    assert det.confidence >= 0.99
+
+    res = adp.parse(v1_file)
+    assert res.status == "parsed"
+    assert len(res.sessions) == 1
+    assert res.sessions[0].source_agent == "MyOpenHarness"
+    assert res.sessions[0].project_name == "harness"
+    assert sum(u.total_tokens for u in res.usages) == 6200
+    assert len(res.tool_calls) == 1 and res.tool_calls[0].tool_name == "run_eval"
+
+    # Privacy-safe probe must never leak prompt content or inspect sensitive files
+    canary = "SECRET_PROMPT_NEVER_LEAK_12345"
+    unknown_f = tmp_path / "unseen_harness.jsonl"
+    unknown_f.write_text(f'{{"type":"step","prompt":"{canary}","token_usage":{{"input_tokens":12}}}}\n', encoding="utf-8")
+    pr = probe_file(unknown_f)
+    assert pr.matched_adapter is None
+    assert "token_usage" in pr.usage_keys
+    assert canary not in json.dumps(pr.to_dict(), ensure_ascii=False)
+
+    secret_f = tmp_path / "api_secret.json"
+    secret_f.write_text('{"api_key":"sk-never-read"}', encoding="utf-8")
+    pr_sec = probe_file(secret_f)
+    assert pr_sec.file_kind == "blocked"
+
+    assert cli.main(["probe", str(unknown_f), "--json"]) == 0
+    assert cli.main(["probe", str(v1_file)]) == 0
+
+
+def test_migration_eval_dimensions_1_to_3(tmp_path):
+    from evals.run_migration_eval import (
+        eval_dim1_recognition,
+        eval_dim2_accounting_and_idempotency,
+        eval_dim3_cross_platform_and_privacy,
+    )
+
+    d1 = eval_dim1_recognition(tmp_path / "d1")
+    assert d1["passed"] is True
+    assert d1["precision"] == 1.0 and d1["recall"] == 1.0 and d1["fpr"] == 0.0
+
+    d2 = eval_dim2_accounting_and_idempotency(tmp_path / "d2")
+    assert d2["passed"] is True
+
+    d3 = eval_dim3_cross_platform_and_privacy(tmp_path / "d3")
+    assert d3["passed"] is True
