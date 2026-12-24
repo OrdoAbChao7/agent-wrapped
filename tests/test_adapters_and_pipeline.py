@@ -503,7 +503,7 @@ def test_export_share_card_series_from_local_index(tmp_path):
     assert set(cards) == {"Editorial", "Receipt", "BentoLight", "Terminal"}
     assert all(len(paths) == 4 for paths in cards.values())
     assert all(path.exists() for paths in cards.values() for path in paths)
-    assert all(Image.open(path).size == (1080, 1350) for paths in cards.values() for path in paths)
+    assert all(Image.open(path).size in {(1080, 1920), (1080, 1350)} for paths in cards.values() for path in paths)
     assert (output_dir / "agent_wrapped_share_series_contact_sheet.png").exists()
     db.close()
 

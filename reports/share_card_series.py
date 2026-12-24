@@ -2045,7 +2045,13 @@ def render_card_series(report: Mapping[str, Any], theme: str = "Editorial") -> l
 
 
 def export_theme_strip(paths: list[Path], theme: str, output_path: Path) -> Path:
-    tw, th = 420, 525
+    sw, sh = W, H
+    if paths and Path(paths[0]).exists():
+        with Image.open(paths[0]) as probe:
+            sw, sh = probe.size
+    tw = 420
+    th = max(300, int(round(tw * sh / max(1, sw))))
+    ratio_lbl = "9:16" if sh >= int(sw * 1.6) else "4:5"
     pad_x, pad_y = 32, 30
     gap = 20
     header_h = 64
@@ -2058,8 +2064,8 @@ def export_theme_strip(paths: list[Path], theme: str, output_path: Path) -> Path
     font_title = base._load_font(15, style="sans", bold=True, text="中文标题")
     font_sub = base._load_font(10, style="sans", bold=False, text="中文子标题")
     title_str = THEME_TITLES_ZH.get(theme, theme)
-    draw.text((pad_x, pad_y), f"{title_str}  ·  手机端大字高密四联版", font=font_title, fill=(242, 245, 248))
-    draw.text((cw - pad_x, pad_y + 8), "四联 · 1080×1350 (4:5)", font=font_sub, fill=(148, 163, 184), anchor="ra")
+    draw.text((pad_x, pad_y), f"{title_str}  ·  手机全屏四联版", font=font_title, fill=(242, 245, 248))
+    draw.text((cw - pad_x, pad_y + 8), f"四联 · {sw}×{sh} ({ratio_lbl})", font=font_sub, fill=(148, 163, 184), anchor="ra")
 
     for i, p in enumerate(paths[:4]):
         x = pad_x + i * (tw + gap)
@@ -2095,13 +2101,21 @@ def export_card_series(
 
 
 def _export_contact_sheet(paths_by_theme: Mapping[str, list[Path]], output_path: Path) -> Path:
-    tw, th = 300, 375
+    active_themes = [t for t in THEMES if t in paths_by_theme]
+    sw, sh = W, H
+    for t in active_themes:
+        if paths_by_theme[t] and Path(paths_by_theme[t][0]).exists():
+            with Image.open(paths_by_theme[t][0]) as probe:
+                sw, sh = probe.size
+            break
+    tw = 300
+    th = max(240, int(round(tw * sh / max(1, sw))))
+    ratio_lbl = "9:16" if sh >= int(sw * 1.6) else "4:5"
     margin_x, margin_y = 36, 30
     gap_x, gap_y = 18, 30
     label_h = 34
     col_hdr_h = 32
     header_h = 56
-    active_themes = [t for t in THEMES if t in paths_by_theme]
     width = margin_x * 2 + 4 * tw + 3 * gap_x
     height = (
         margin_y * 2
@@ -2118,7 +2132,7 @@ def _export_contact_sheet(paths_by_theme: Mapping[str, list[Path]], output_path:
     font_page = base._load_font(9, style="sans", bold=True, text="中文")
 
     draw.text((margin_x, margin_y), f"智能体年鉴 · {len(active_themes)} 套风格四联全览", font=font_title, fill=(242, 245, 248))
-    draw.text((width - margin_x, margin_y + 8), f"{len(active_themes)} 套风格 × 四页 · 1080×1350", font=font_page, fill=(148, 163, 184), anchor="ra")
+    draw.text((width - margin_x, margin_y + 8), f"{len(active_themes)} 套风格 × 四页 · {sw}×{sh} ({ratio_lbl})", font=font_page, fill=(148, 163, 184), anchor="ra")
 
     col_y = margin_y + header_h
     for col, pname in enumerate(PAGE_NAMES):
