@@ -706,6 +706,81 @@ def test_antigravity_transcript_adapter(tmp_path):
     assert sum(u.total_tokens for u in res.usages) == 2670 + 17444 + 119
 
 
+def test_antigravity_modelless_and_placeholder_sessions_do_not_use_agent_name(tmp_path):
+    log_dir = tmp_path / "conv-modelless" / ".system_generated" / "logs"
+    log_dir.mkdir(parents=True)
+    transcript = log_dir / "transcript.jsonl"
+    lines = [
+        {"step_index": 0, "type": "USER_INPUT", "created_at": "2026-10-17T06:43:40Z", "content": "check"},
+        {"step_index": 1, "type": "PLANNER_RESPONSE", "status": "DONE", "created_at": "2026-10-17T06:43:41Z", "content": "a", "output_tokens": 10},
+        {"step_index": 2, "type": "PLANNER_RESPONSE", "status": "DONE", "created_at": "2026-10-17T06:43:42Z", "model": "MODEL_PLACEHOLDER_M319", "content": "b", "output_tokens": 10},
+    ]
+    transcript.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+
+    res = AntigravityAdapter().parse(transcript)
+    assert res.status == "parsed"
+    assert res.sessions[0].model == "Unknown"
+    assert all(m.model == "" for m in res.messages)
+
+
+def test_antigravity_session_model_uses_most_frequent_model(tmp_path):
+    log_dir = tmp_path / "conv-mixed" / ".system_generated" / "logs"
+    log_dir.mkdir(parents=True)
+    transcript = log_dir / "transcript.jsonl"
+    models = ["gemini-4-neon-high", "claude-opus-5-5-medium", "gemini-4-neon-high"]
+    lines = [
+        {"step_index": i + 1, "type": "PLANNER_RESPONSE", "status": "DONE", "created_at": f"2026-10-17T06:43:4{i}Z", "model": m, "content": m}
+        for i, m in enumerate(models)
+    ]
+    transcript.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+
+    res = AntigravityAdapter().parse(transcript)
+    # Last record is claude-opus-5-5-medium, but session model should be the mode gemini-4-neon-high (2 vs 1)
+    assert res.sessions[0].model == "gemini-4-neon-high"
+
+
+def test_top_models_counts_assistant_messages_and_filters_fallbacks(tmp_path):
+    from adapters.base import AdapterResult, Message, Session
+
+    db = Database(tmp_path / "wrap.db")
+    sessions = [
+        Session(source_agent="Antigravity", session_id="s-ag", model="Antigravity", source_file="f1"),
+        Session(source_agent="Codex CLI", session_id="s-codex", model="gpt-x", source_file="f2"),
+        Session(source_agent="Test Agent", session_id="s-test", model="test-model", source_file="f3"),
+    ]
+    messages = [
+        # s-ag has 5 assistant turns, none of which has a real model (plus junk models that must be filtered)
+        *[Message(session_id="s-ag", sequence=i, role="assistant", content="x", model="", message_id=f"m{i}") for i in range(5)],
+        Message(session_id="s-ag", sequence=10, role="assistant", content="x", model="Antigravity", message_id="m10"),
+        Message(session_id="s-ag", sequence=11, role="assistant", content="x", model="MODEL_PLACEHOLDER_M319", message_id="m11"),
+        Message(session_id="s-ag", sequence=12, role="assistant", content="x", model="Unknown", message_id="m12"),
+        # user role model label must not be counted
+        Message(session_id="s-codex", sequence=1, role="user", content="x", model="user-only-model", message_id="u1"),
+        # s-codex has 2 turns of gpt-6.1-terra and 1 of gpt-x (sessions.model says gpt-x only)
+        Message(session_id="s-codex", sequence=2, role="assistant", content="x", model="gpt-6.1-terra", message_id="c1"),
+        Message(session_id="s-codex", sequence=3, role="assistant", content="x", model="gpt-6.1-terra", message_id="c2"),
+        Message(session_id="s-codex", sequence=4, role="assistant", content="x", model="gpt-x", message_id="c3"),
+        # s-test has 4 turns matching its agent name (must be excluded)
+        *[Message(session_id="s-test", sequence=i, role="assistant", content="x", model="Test Agent", message_id=f"t{i}") for i in range(4)],
+    ]
+    db.save_adapter_result(
+        source_file="f1",
+        result=AdapterResult(sessions=[sessions[0]], messages=[m for m in messages if m.session_id == "s-ag"]),
+    )
+    db.save_adapter_result(
+        source_file="f2",
+        result=AdapterResult(sessions=[sessions[1]], messages=[m for m in messages if m.session_id == "s-codex"]),
+    )
+    db.save_adapter_result(
+        source_file="f3",
+        result=AdapterResult(sessions=[sessions[2]], messages=[m for m in messages if m.session_id == "s-test"]),
+    )
+    try:
+        assert db.top_models(limit=8) == ["gpt-6.1-terra", "gpt-x"]
+    finally:
+        db.close()
+
+
 def test_copilot_cli_sqlite_readonly_adapter(tmp_path):
     db_path = tmp_path / "session-store.db"
     con = sqlite3.connect(db_path)

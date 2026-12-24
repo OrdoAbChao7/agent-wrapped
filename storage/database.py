@@ -644,14 +644,22 @@ class Database:
             return {str(r["tool_name"]): int(r["cnt"]) for r in rows}
 
     def top_models(self, limit: int = 8) -> list[str]:
+        """Top models by assistant message count (sessions.model may hold agent-name fallbacks)."""
         with self._lock:
             rows = self.con.execute(
                 """
-                SELECT model, COUNT(*) AS cnt
-                FROM sessions
-                WHERE is_active = 1 AND model != '' AND LOWER(model) NOT IN ('unknown', 'default', '<synthetic>')
-                GROUP BY model
-                ORDER BY cnt DESC, model ASC
+                SELECT m.model, COUNT(*) AS cnt
+                FROM messages m
+                JOIN sessions s ON s.session_id = m.session_id
+                WHERE s.is_active = 1
+                  AND m.role = 'assistant'
+                  AND m.model IS NOT NULL
+                  AND TRIM(m.model) != ''
+                  AND LOWER(m.model) NOT IN ('unknown', 'default', '<synthetic>')
+                  AND m.model NOT LIKE 'MODEL\\_PLACEHOLDER\\_%' ESCAPE '\\'
+                  AND LOWER(m.model) != LOWER(s.source_agent)
+                GROUP BY m.model
+                ORDER BY cnt DESC, m.model ASC
                 LIMIT ?
                 """,
                 (limit,),

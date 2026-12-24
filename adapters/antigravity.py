@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +21,17 @@ from .base import (
 AGY_RECORD_TYPES = {"USER_INPUT", "PLANNER_RESPONSE", "SYSTEM_MESSAGE", "GENERIC"}
 
 
+def _clean_model(value: Any) -> str:
+    model = str(value or "").strip()
+    if model.upper().startswith("MODEL_PLACEHOLDER_"):
+        return ""
+    return model
+
+
 class AntigravityAdapter(BaseAdapter):
     agent_name = "Antigravity"
     adapter_name = "antigravity"
-    parser_version = "2.1.0"
+    parser_version = "2.2.0"
     supported = True
 
     def data_dirs(self) -> list[Path]:
@@ -110,7 +118,7 @@ class AntigravityAdapter(BaseAdapter):
             return events
 
         if rtype == "PLANNER_RESPONSE":
-            model = str(raw_record.get("model") or "").strip()
+            model = _clean_model(raw_record.get("model"))
             if model:
                 events.session_updates["model"] = model
             text = self.safe_text(raw_record.get("response") or raw_record.get("content") or "").strip()
@@ -193,7 +201,7 @@ class AntigravityAdapter(BaseAdapter):
 
         created_at = ""
         updated_at = ""
-        model = "Antigravity"
+        model_counts: Counter[str] = Counter()
         messages: list[Message] = []
         usages_by_step: dict[str, Usage] = {}
         tool_calls: list[ToolCall] = []
@@ -219,7 +227,7 @@ class AntigravityAdapter(BaseAdapter):
                     valid += 1
                     ev = self.normalize(record, session_id=session_id, sequence=len(messages) + 1)
                     if ev.session_updates.get("model"):
-                        model = ev.session_updates["model"]
+                        model_counts[ev.session_updates["model"]] += 1
                     ts = ev.session_updates.get("timestamp", "")
                     if ts:
                         if not created_at or ts < created_at:
@@ -288,7 +296,7 @@ class AntigravityAdapter(BaseAdapter):
             source_file=str(path),
             created_at=created_at,
             updated_at=updated_at or created_at,
-            model=model,
+            model=model_counts.most_common(1)[0][0] if model_counts else "Unknown",
             parser_version=self.parser_version,
             parse_status=status,
             parse_error=err_msg,
