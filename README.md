@@ -11,28 +11,28 @@ Agent Wrapped 是一个**纯本地运行、严格只读、隐私优先**的多 A
 - **BentoLight · 瓷光 Bento**：蓝色玻璃雕塑、柔和光影、半透明面板与数据圆环
 - **Terminal · 极客终端**：参数化波形、深蓝黑底色、薄荷绿高光与精细边框
 
-每套依次为 `overview`（封面总览）→ `agents`（协作分析）→ `rhythm`（活跃节律）→ `workbench`（年度画像），单张 `1080 × 1920`（`9:16`）。以下预览基于本机 2,517 次真实会话数据离线渲染生成，仅作模板视觉展示。
+每套依次为 `overview`（封面总览）→ `agents`（协作分析）→ `rhythm`（活跃节律）→ `workbench`（年度画像），单张 `1080 × 1920`（`9:16`）。以下预览基于作者本机 2,539 次会话与去重台账数据离线渲染（Token 含网关 + 会话上报去重台账，通过 CLI 纯本地日志扫描的 Token 口径会略有差异），仅作模板视觉展示。
 
-![四套定稿模板封面对比](artifacts/share_cards/v11_studio/overview_compare.png)
+![四套定稿模板封面对比](artifacts/share_cards/v12_blog_usage/overview_compare.png)
 
 <details>
 <summary><strong>展开查看全部 16 张总览与逐页四宫格对比</strong></summary>
 
 **全部 16 张卡片总览**
 
-![4 套风格 × 4 页全览](artifacts/share_cards/v11_studio/studio_series_contact_sheet.png)
+![4 套风格 × 4 页全览](artifacts/share_cards/v12_blog_usage/studio_series_contact_sheet.png)
 
 **02 协作分析（agents）**
 
-![协作平台与工具分析](artifacts/share_cards/v11_studio/agents_compare.png)
+![协作平台与工具分析](artifacts/share_cards/v12_blog_usage/agents_compare.png)
 
 **03 活跃节律（rhythm）**
 
-![活跃节律与数据可视化](artifacts/share_cards/v11_studio/rhythm_compare.png)
+![活跃节律与数据可视化](artifacts/share_cards/v12_blog_usage/rhythm_compare.png)
 
 **04 年度收官（workbench）**
 
-![年度成就与人物画像](artifacts/share_cards/v11_studio/workbench_compare.png)
+![年度成就与人物画像](artifacts/share_cards/v12_blog_usage/workbench_compare.png)
 
 </details>
 
