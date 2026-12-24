@@ -4,7 +4,37 @@ Agent Wrapped 是一个**纯本地运行、严格只读、隐私优先**的多 A
 
 它可以自动发现你电脑上 Claude Code、Codex CLI、Cursor、GitHub Copilot、OpenCode、Antigravity、Pi Agent、ChatGPT 官方导出以及自建 Agent 的本地记录，在**不修改原始文件、不上传任何数据、不调用外部大模型 API**的前提下，一键生成年度统计报告与 **4 套风格 × 4 页（共 16 张）手机全屏 `9:16` 中文分享卡片**。
 
-![Agent Wrapped 分享卡片预览](artifacts/share_cards/deck_gflow/gflow_deck_series_contact_sheet.png)
+### 定稿分享卡片预览（4 套模板 × 4 页）
+
+- **Editorial · 复古画报**：瑞士平面设计、套色版画、纸张肌理与朱红印章
+- **Receipt · 年度小票**：防伪花纹、撕边印刷细线、条形码与纪念副券
+- **BentoLight · 瓷光 Bento**：蓝色玻璃雕塑、柔和光影、半透明面板与数据圆环
+- **Terminal · 极客终端**：参数化波形、深蓝黑底色、薄荷绿高光与精细边框
+
+每套依次为 `overview`（封面总览）→ `agents`（协作分析）→ `rhythm`（活跃节律）→ `workbench`（年度画像），单张 `1080 × 1920`（`9:16`）。以下预览基于本机 2,517 次真实会话数据离线渲染生成，仅作模板视觉展示。
+
+![四套定稿模板封面对比](artifacts/share_cards/v11_studio/overview_compare.png)
+
+<details>
+<summary><strong>展开查看全部 16 张总览与逐页四宫格对比</strong></summary>
+
+**全部 16 张卡片总览**
+
+![4 套风格 × 4 页全览](artifacts/share_cards/v11_studio/studio_series_contact_sheet.png)
+
+**02 协作分析（agents）**
+
+![协作平台与工具分析](artifacts/share_cards/v11_studio/agents_compare.png)
+
+**03 活跃节律（rhythm）**
+
+![活跃节律与数据可视化](artifacts/share_cards/v11_studio/rhythm_compare.png)
+
+**04 年度收官（workbench）**
+
+![年度成就与人物画像](artifacts/share_cards/v11_studio/workbench_compare.png)
+
+</details>
 
 ---
 
