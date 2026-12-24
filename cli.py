@@ -314,7 +314,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         if fmt in {"all", "cards"}:
             cards = export_share_card_series(db, out_dir / "cards")
             total = sum(len(v) for v in cards.values())
-            print(f"已导出 {total} 张 4:5 中文卡片 -> {out_dir / 'cards'}")
+            print(f"已导出 {total} 张 9:16 中文卡片 -> {out_dir / 'cards'}")
     finally:
         db.close()
     return 0
@@ -384,7 +384,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--db", default=None, help="指定 SQLite 数据库路径")
     sub = parser.add_subparsers(dest="command", required=False)
 
-    p_wrap = sub.add_parser("wrap", help="一键开箱即用：自动发现 → 增量扫描 → 汇总统计 → 导出报告与 12 张中文卡片")
+    p_wrap = sub.add_parser("wrap", help="一键开箱即用：自动发现 → 增量扫描 → 汇总统计 → 导出报告与 16 张（4 套×4 页）9:16 中文卡片")
     p_wrap.add_argument("--out", default="agent-wrapped-output", help="输出目录（默认 ./agent-wrapped-output）")
     p_wrap.add_argument("--path", action="append", help="额外自定义目录（可多次传入）")
     p_wrap.add_argument("--exclude", action="append", help="排除目录（可多次传入）")
@@ -419,7 +419,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_st.add_argument("--json", action="store_true", help="以 JSON 输出")
     p_st.set_defaults(func=cmd_stats)
 
-    p_ex = sub.add_parser("export", help="导出 JSON / CSV / Markdown 或 4:5 中文卡片")
+    p_ex = sub.add_parser("export", help="导出 JSON / CSV / Markdown 或 9:16 中文卡片")
     p_ex.add_argument("--out", default="exports", help="输出目录（默认 ./exports）")
     p_ex.add_argument("--format", choices=["all", "json", "csv", "markdown", "cards"], default="all")
     p_ex.set_defaults(func=cmd_export)
@@ -433,7 +433,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ev = sub.add_parser("eval", help="运行四维迁移与识别准确率评测套件")
     p_ev.add_argument("--out", default=None, help="可选：保存 eval_report.json 与 eval_report.md 的目录")
-    p_ev.add_argument("--full-cards", action="store_true", help="对 6 组极端数据全量渲染 3 套×4 页（共 72 页）")
+    p_ev.add_argument("--full-cards", action="store_true", help="对 6 组极端数据全量渲染 4 套×4 页（共 96 页）")
     p_ev.add_argument("--json", action="store_true", help="以 JSON 输出")
     p_ev.set_defaults(func=cmd_eval)
     return parser

@@ -680,7 +680,7 @@ def main(argv: list[str] | None = None) -> int:
                 pass
     parser = argparse.ArgumentParser(description="Run Agent Wrapped 4D migration & portability evaluation suite")
     parser.add_argument("--out", default=None, help="Optional directory to write eval_report.json and eval_report.md")
-    parser.add_argument("--full-cards", action="store_true", help="Render all 3 themes x 4 pages for all 6 extreme profiles (72 pages)")
+    parser.add_argument("--full-cards", action="store_true", help="Render all 4 themes x 4 pages for all 6 extreme profiles (96 pages)")
     parser.add_argument("--json", action="store_true", help="Print JSON summary to stdout")
     args = parser.parse_args(argv)
 
