@@ -30,10 +30,42 @@ from PIL import Image
 from . import share_card_new as base
 from . import share_card_series as pil_series
 
+TEMPLATE_VERSION = "v1.0"
 W, H = 1080, 1920
 THEMES = pil_series.THEMES
 PAGE_NAMES = pil_series.PAGE_NAMES
 ASSET_DIR = base.ASSET_DIR
+REQUIRED_ASSETS: tuple[str, ...] = (
+    # Editorial (7)
+    "gflow_ed_paper_bg.jpg",
+    "scene_editorial_hero.jpg",
+    "motif_swiss_agents.jpg",
+    "scene_editorial_rhythm.jpg",
+    "scene_editorial_finale.jpg",
+    "motif_swiss_editorial.jpg",
+    "gflow_ed_red_seal.jpg",
+    # Receipt (5)
+    "gflow_rc_desk_bg.jpg",
+    "scene_receipt_frieze.jpg",
+    "gflow_rc_typewriter_cut.jpg",
+    "gflow_rc_toolkit_stamp.jpg",
+    "gflow_rc_laurel_badge.jpg",
+    # BentoLight (4)
+    "gflow_bt_studio_bg.jpg",
+    "scene_bento_aurora_mesh.jpg",
+    "gflow_bt_tools_sculpture.jpg",
+    "gflow_bt_prism_cache.jpg",
+)
+TEMPLATE_SPEC: dict[str, Any] = {
+    "version": TEMPLATE_VERSION,
+    "canvas": (W, H),
+    "aspect_ratio": "9:16",
+    "themes": THEMES,
+    "pages": PAGE_NAMES,
+    "min_font_px": 20,
+    "unit_word": "Token",
+    "required_assets": REQUIRED_ASSETS,
+}
 WEEKDAY_SHORT_ZH = ("一", "二", "三", "四", "五", "六", "日")
 SHELL_TOOL_KEYS = {"exec", "run_command", "bash", "shell", "terminal", "powershell", "cmd", "sh", "execute"}
 CASE_FOLD_TOOLS = {
@@ -2446,10 +2478,11 @@ def build_deck_html(report: Mapping[str, Any], themes: tuple[str, ...] = THEMES)
 
     return (
         '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"/>'
-        f'<title>智能体年鉴 {data["year"]} · Agent Wrapped (9:16 手机全屏版)</title>'
+        f'<meta name="agent-wrapped-template" content="{TEMPLATE_VERSION}"/>'
+        f'<title>智能体年鉴 {data["year"]} · Agent Wrapped ({TEMPLATE_VERSION} · 9:16 手机全屏版)</title>'
         f'<style>{BASE_CSS}</style></head><body>'
         + GLOBAL_SVG_DEFS
-        + f'<div class="deck-stage">{"".join(rows_html)}</div></body></html>'
+        + f'<div class="deck-stage" data-template-version="{TEMPLATE_VERSION}">{"".join(rows_html)}</div></body></html>'
     )
 
 
