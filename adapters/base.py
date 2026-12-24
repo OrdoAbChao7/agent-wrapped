@@ -353,6 +353,64 @@ class BaseAdapter:
             return b""
 
     @staticmethod
+    def iter_head_json_objects(
+        path: Path,
+        preview: bytes | None = None,
+        max_lines: int = 25,
+        max_scan_bytes: int = 2 * 1024 * 1024,
+    ) -> list[dict[str, Any]]:
+        """Parse up to `max_lines` leading JSON objects from a JSONL file.
+
+        Uses the in-memory `preview` first for speed; if a long first line (>32KB)
+        was truncated in `preview` and yielded zero complete objects, safely streams
+        up to `max_scan_bytes` from `path` so real sessions with large initial lines
+        (e.g. Codex session_meta, Claude file-history-snapshot, Copilot kind:0) are
+        never missed.
+        """
+        import json
+
+        raw_preview = BaseAdapter.read_preview(path, preview, max_bytes=32768)
+        objs: list[dict[str, Any]] = []
+        if raw_preview:
+            for line in raw_preview.decode("utf-8", errors="ignore").splitlines()[:max_lines]:
+                s = line.strip()
+                if not s:
+                    continue
+                try:
+                    item = json.loads(s)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(item, dict):
+                    objs.append(item)
+            if objs:
+                return objs
+
+        # Fallback: first line may exceed 32KB preview buffer -> stream bounded lines from disk
+        if not path.exists() or not path.is_file():
+            return objs
+        try:
+            bytes_read = 0
+            with path.open("rb") as fh:
+                for _ in range(max_lines):
+                    raw_line = fh.readline(max_scan_bytes - bytes_read)
+                    if not raw_line:
+                        break
+                    bytes_read += len(raw_line)
+                    s = raw_line.decode("utf-8", errors="ignore").strip()
+                    if s:
+                        try:
+                            item = json.loads(s)
+                        except json.JSONDecodeError:
+                            item = None
+                        if isinstance(item, dict):
+                            objs.append(item)
+                    if bytes_read >= max_scan_bytes:
+                        break
+        except OSError:
+            pass
+        return objs
+
+    @staticmethod
     def iso_from(value: Any) -> str:
         if value is None or value == "":
             return ""

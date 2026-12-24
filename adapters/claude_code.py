@@ -43,10 +43,17 @@ class ClaudeCodeAdapter(BaseAdapter):
     def data_dirs(self) -> list[Path]:
         home = Path.home()
         dirs: list[Path] = []
-        custom_cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+        custom_cfg = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
         if custom_cfg:
-            dirs.append(Path(custom_cfg).expanduser() / "projects")
+            base = Path(custom_cfg).expanduser()
+            if base.name.lower() == "projects":
+                dirs.append(base)
+            dirs.append(base / "projects")
+        xdg_cfg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+        if xdg_cfg:
+            dirs.append(Path(xdg_cfg).expanduser() / "claude" / "projects")
         dirs.append(home / ".claude" / "projects")
+        dirs.append(home / ".config" / "claude" / "projects")
         return dirs
 
     def _iter_candidate_files(self, root: Path, excluded_norm: set[str]) -> list[Path]:
@@ -58,11 +65,20 @@ class ClaudeCodeAdapter(BaseAdapter):
             if str(current_path).lower() in excluded_norm:
                 dirs[:] = []
                 continue
-            dirs[:] = [
-                d
-                for d in dirs
-                if not is_ignored_dir(d) and not (current_path / d).is_symlink()
-            ]
+            is_projects_root = current_path == root or current_path.name.lower() == "projects"
+            kept: list[str] = []
+            for d in dirs:
+                child = current_path / d
+                if child.is_symlink() or str(child).lower() in excluded_norm:
+                    continue
+                d_low = d.lower()
+                is_slug = is_projects_root and (
+                    d_low.startswith("-") or (len(d_low) >= 3 and d_low[0].isalpha() and d_low[1:3] == "--")
+                )
+                if not is_slug and is_ignored_dir(d):
+                    continue
+                kept.append(d)
+            dirs[:] = kept
             for name in files:
                 if name.lower().endswith(".jsonl"):
                     candidates.append(current_path / name)
@@ -72,24 +88,12 @@ class ClaudeCodeAdapter(BaseAdapter):
         if path.suffix.lower() != ".jsonl":
             return DetectionResult(False, self.agent_name, 0.0, "非 JSONL 文件")
 
-        raw_preview = self.read_preview(path, preview, max_bytes=32768)
-        if not raw_preview:
-            return DetectionResult(False, self.agent_name, 0.0, "空文件")
+        objs = self.iter_head_json_objects(path, preview, max_lines=30)
+        if not objs:
+            return DetectionResult(False, self.agent_name, 0.0, "空文件或无有效 JSON 记录")
 
-        lines = raw_preview.decode("utf-8", errors="ignore").splitlines()
         claude_hits = 0
-        valid_json = 0
-        for line in lines[:30]:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(obj, dict):
-                continue
-            valid_json += 1
+        for obj in objs:
             rec_type = obj.get("type")
             has_session_id = isinstance(obj.get("sessionId"), str)
             has_claude_meta = any(k in obj for k in ("uuid", "parentUuid", "isSidechain", "userType", "cwd", "version", "customTitle"))
@@ -100,7 +104,7 @@ class ClaudeCodeAdapter(BaseAdapter):
             elif rec_type in {"user", "assistant"} and has_session_id and has_claude_msg:
                 claude_hits += 2
 
-        if claude_hits >= 1 and valid_json >= 1:
+        if claude_hits >= 1:
             conf = min(0.99, 0.7 + 0.1 * claude_hits)
             return DetectionResult(
                 matched=True,

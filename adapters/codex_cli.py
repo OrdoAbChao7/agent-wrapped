@@ -39,9 +39,16 @@ class CodexCLIAdapter(BaseAdapter):
     def data_dirs(self) -> list[Path]:
         home = Path.home()
         dirs: list[Path] = []
-        if os.environ.get("CODEX_HOME"):
-            base = Path(os.environ["CODEX_HOME"]).expanduser()
+        codex_home = os.environ.get("CODEX_HOME", "").strip()
+        if codex_home:
+            base = Path(codex_home).expanduser()
+            if base.name.lower() in {"sessions", "archived_sessions"}:
+                dirs.append(base)
             dirs.extend([base / "sessions", base / "archived_sessions"])
+        xdg_cfg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+        if xdg_cfg:
+            xb = Path(xdg_cfg).expanduser() / "codex"
+            dirs.extend([xb / "sessions", xb / "archived_sessions"])
         default_base = home / ".codex"
         dirs.extend([default_base / "sessions", default_base / "archived_sessions"])
         return dirs
@@ -105,21 +112,27 @@ class CodexCLIAdapter(BaseAdapter):
         if not (low.endswith(".jsonl") or low.endswith(".jsonl.zst")):
             return DetectionResult(False, self.agent_name, 0.0, "非 Codex JSONL/ZST 文件")
 
-        lines = self._read_head_lines(path, preview, limit=25)
-        if not lines:
+        if low.endswith(".zst"):
+            lines = self._read_head_lines(path, preview, limit=25)
+            objs: list[dict[str, Any]] = []
+            for line in lines:
+                s = line.strip()
+                if not s:
+                    continue
+                try:
+                    item = json.loads(s)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(item, dict):
+                    objs.append(item)
+        else:
+            objs = self.iter_head_json_objects(path, preview, max_lines=25)
+
+        if not objs:
             return DetectionResult(False, self.agent_name, 0.0, "无法读取内容")
 
         hits = 0
-        for line in lines:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(obj, dict):
-                continue
+        for obj in objs:
             rec_type = obj.get("type")
             payload = obj.get("payload")
             if rec_type in CODEX_TOP_TYPES and isinstance(payload, dict):

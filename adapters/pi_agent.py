@@ -29,8 +29,12 @@ class PiAgentAdapter(BaseAdapter):
     def data_dirs(self) -> list[Path]:
         home = Path.home()
         dirs: list[Path] = []
-        if os.environ.get("PI_CODING_AGENT_DIR"):
-            dirs.append(Path(os.environ["PI_CODING_AGENT_DIR"]).expanduser() / "sessions")
+        pi_dir = os.environ.get("PI_CODING_AGENT_DIR", "").strip()
+        if pi_dir:
+            base = Path(pi_dir).expanduser()
+            if base.name.lower() == "sessions":
+                dirs.append(base)
+            dirs.append(base / "sessions")
         dirs.append(home / ".pi" / "agent" / "sessions")
         return dirs
 
@@ -43,11 +47,18 @@ class PiAgentAdapter(BaseAdapter):
             if str(current_path).lower() in excluded_norm:
                 dirs[:] = []
                 continue
-            dirs[:] = [
-                d
-                for d in dirs
-                if not is_ignored_dir(d) and not (current_path / d).is_symlink()
-            ]
+            is_sessions_root = current_path == root or current_path.name.lower() == "sessions"
+            kept: list[str] = []
+            for d in dirs:
+                child = current_path / d
+                if child.is_symlink() or str(child).lower() in excluded_norm:
+                    continue
+                d_low = d.lower()
+                is_slug = is_sessions_root and d_low.startswith("--") and d_low.endswith("--") and len(d_low) > 4
+                if not is_slug and is_ignored_dir(d):
+                    continue
+                kept.append(d)
+            dirs[:] = kept
             for name in files:
                 if name.lower().endswith(".jsonl"):
                     candidates.append(current_path / name)
@@ -57,19 +68,10 @@ class PiAgentAdapter(BaseAdapter):
         if path.suffix.lower() != ".jsonl":
             return DetectionResult(False, self.agent_name, 0.0, "非 JSONL 文件")
 
-        head = self.read_preview(path, preview, max_bytes=32768).decode("utf-8", errors="ignore")
+        objs = self.iter_head_json_objects(path, preview, max_lines=25)
         has_session_header = False
         has_pi_marker = False
-        for line in head.splitlines()[:25]:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(obj, dict):
-                continue
+        for obj in objs:
             rtype = obj.get("type")
             if rtype == "session" and "id" in obj and ("cwd" in obj or "version" in obj):
                 has_session_header = True
@@ -77,7 +79,10 @@ class PiAgentAdapter(BaseAdapter):
                 has_pi_marker = True
             elif rtype == "message" and isinstance(obj.get("message"), dict) and "parentId" in obj:
                 msg = obj["message"]
-                if isinstance(msg.get("usage"), dict) and ("cacheRead" in msg["usage"] or "totalTokens" in msg["usage"]):
+                role = str(msg.get("role") or "").lower()
+                if role in {"user", "assistant", "toolresult"} or (
+                    isinstance(msg.get("usage"), dict) and ("cacheRead" in msg["usage"] or "totalTokens" in msg["usage"])
+                ):
                     has_pi_marker = True
 
         if has_session_header and has_pi_marker:

@@ -1,20 +1,11 @@
-"""Local offline HTML + CSS + SVG high-craft share-card engine for Agent Wrapped (v11 · Big-Type Zero-Void 9:16 Mobile).
+"""Offline Agent Wrapped cards in four 1080 × 1920 themes.
 
-Engineered specifically for effortless 1-hand readability on 6-inch smartphones at
-9:16 full-screen (1080x1920, 2x supersampled 2160x3840 -> LANCZOS):
-  - Hard mobile legibility floor: ZERO text below 20px (even in SVG charts & footnotes);
-    subtexts 22-26px, body/lists 25-30px, headings 30-34px, badge values 34-40px,
-    KPI figures 88-104px, Hero figures 172-184px.
-  - Zero-void spatial choreography: natural content heights + balanced padding/gaps,
-    strictly banning `space-between` stretching voids and eliminating all overlaps.
-  - 4 flagship aesthetics x 4 de-duplicated narrative acts (起·承·转·合) with 4 distinct
-    editorial voices (Editorial, Receipt, BentoLight, Terminal).
-
-100% local & offline (zero network requests). Exports via local Chromium/Edge
-(Playwright -> system Edge/Chrome CLI -> Pillow fallback) plus standalone interactive HTML.
+The interactive deck and single-card renderer share HTML, CSS and inline
+artwork. Chromium renders at double resolution before downsampling to PNG.
 """
 from __future__ import annotations
 
+import base64
 from datetime import date, timedelta
 import html
 import math
@@ -27,6 +18,7 @@ from typing import Any, Mapping
 
 from PIL import Image
 
+from . import card_art
 from . import share_card_new as base
 from . import share_card_series as pil_series
 
@@ -89,6 +81,20 @@ def _fmt(val: int | float, locale: str = "zh") -> str:
     return base._fmt_compact(val, locale=locale)
 
 
+def _metric(value: int, locale: str) -> str:
+    return _esc(f"{value:,}" if value < 1_000_000 else _fmt(value, locale))
+
+
+def _hero_value(data: Mapping[str, Any], width: int) -> str:
+    """Keep the compact number and its unit on one line even for 万亿."""
+    value = _fmt(data["tokens"], data["locale"])
+    digits = value.rstrip("万亿KMBT")
+    unit = value[len(digits):]
+    ems = sum(0.33 if c == "." else 0.62 for c in digits) + 0.54 * len(unit)
+    size = min(184, int(width / max(1, ems)))
+    return f'<div class="hero-value" style="font-size:{size}px">{_esc(digits)}<span>{_esc(unit)}</span></div>'
+
+
 def _fmt_pct(val: int | float, total: int | float) -> str:
     if total <= 0 or val <= 0:
         return "0%"
@@ -111,7 +117,8 @@ def _fmt_money(rmb: float, locale: str = "zh") -> str:
 
 def _asset_uri(filename: str) -> str:
     path = ASSET_DIR / filename
-    return path.resolve().as_uri() if path.exists() else ""
+    # Embed the artwork so local HTTP previews and copied decks retain every print detail.
+    return "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode("ascii") if path.is_file() else ""
 
 
 def _asset_uri_first(*filenames: str) -> str:
@@ -292,17 +299,25 @@ def _enrich_data(report: Mapping[str, Any]) -> dict[str, Any]:
     data["streak_share_pct"] = min(100, int(round(100.0 * streak_n / max(1, data["active_days"]))))
 
     tok_s = _fmt(data["tokens"], loc)
-    night_ed = f"凌晨 {ln} 仍有余烬" if ln else "每个白昼皆有回响"
-    night_rc = f"最晚宵夜单在凌晨 {ln}，收银员劝您早点睡" if ln else "全年规律打卡零点前打烊"
-    night_tm = f"last_night={ln}（建议 sudo sleep）" if ln else "nocturnal=0（作息健康）"
-    saved_clause_ed = f"以 {data['cache_pct']}% 缓存复用省下约 {data['est_saved_str']} 算力" if data["cache_pct"] >= 15 else "每一枚 Token 皆为即时直连鲜算"
-    saved_clause_rc = f"硬靠 {data['cache_pct']}% 缓存薅回 ≈ {data['est_saved_str']}" if data["cache_pct"] >= 15 else "全程原价直连，豪气冲天"
-
     data["quotes"] = {
-        "Editorial": f"「白昼运筹 {data['agent_count']} 端星轨，{night_ed}。你以 {streak_n} 日不辍的节律，{saved_clause_ed}，为 {data['year']} 刻下 {tok_s} Token 的思维年轮。」",
-        "Receipt": f"「感谢您本年豪掷 {tok_s} Token，{saved_clause_rc}；{night_rc}。本店严格本地结账，小票绝不上传云端。」",
-        "BentoLight": f"「以 {data['agent_count']} 端协同与 {streak_n} 天连续心流，将 {tok_s} Token 与 {_fmt(data['tool_calls'], loc)} 次自动执行转化为真实产出。所有洞察生于本机，止于本机。」",
-        "Terminal": f"// 连续 {streak_n} 天在线，{data['cache_pct']}% 缓存跑完 {tok_s} Token；{night_tm}，零云端上传，exit 0。",
+        "Editorial": (
+            f"这一年，有 {data['active_days']} 天留下了协作记录。"
+            f"从 {data['first_mmdd']} 到 {data['last_mmdd']}，你和 {data['agent_count']} 个平台"
+            f"完成了 {data['sessions']:,} 次会话，最长连续 {streak_n} 天。"
+        ),
+        "Receipt": (
+            f"本期共计 {data['sessions']:,} 笔会话，累计使用 {tok_s} Token。"
+            f"缓存命中率 {data['cache_pct']}%，估算节省 {data['est_saved_str']}。"
+            "感谢惠顾，明年见。"
+        ),
+        "BentoLight": (
+            f"在 {data['active_days']} 个活跃日里，你和 {data['agent_count']} 个平台交换了 "
+            f"{data['messages']:,} 条消息，调用工具 {_fmt(data['tool_calls'], loc)} 次。"
+        ),
+        "Terminal": (
+            f"// {data['sessions']:,} sessions · {data['active_days']} active days · "
+            f"best streak {streak_n}d · cache {data['cache_pct']}% · exit 0"
+        ),
     }
 
     deep_val = f"{data['max_messages_session']:,} 轮" if data["max_messages_session"] >= 30 else f"{data['max_daily']} 次/日"
@@ -310,7 +325,7 @@ def _enrich_data(report: Mapping[str, Any]) -> dict[str, Any]:
     night_val = f"凌晨 {ln}" if ln else "规律作息"
     night_sub = f"全年深夜协作 {night_c:,} 次 ({night_p}%)" if ln else f"{data['agent_count']} 平台零点前收工"
     cache_val = f"打 {data['cache_pay_fold']} 折" if data["cache_pct"] >= 15 else f"命中 {data['cache_pct']}%"
-    cache_sub = f"省 {_fmt(cache_t, loc)} · 约 {data['est_saved_str']}" if data["cache_pct"] >= 15 else "全量直连即时鲜算"
+    f"省 {_fmt(cache_t, loc)} · 约 {data['est_saved_str']}" if data["cache_pct"] >= 15 else "全量直连即时鲜算"
     auto_val = f"场均 {data['tools_per_session']:.1f} 次" if data["tool_calls"] > 0 else f"场均 {data['messages_per_session']:.1f} 轮"
     auto_sub = f"约省 {data['saved_work_days']} 个工作日" if data["saved_work_days"] > 0 else "纯思辨高密对话流"
 
@@ -437,7 +452,8 @@ def _svg_heatmap(
             parts.append(f'<rect x="{cx:.1f}" y="{cy:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="{radius}" fill="{levels[lv]}"{extra}/>')
 
     ly_bot = gy0 + gh + 30
-    span_txt = f"近 {n_weeks} 周日历热力 · 活跃 {len(parsed)} 天" if parsed else "等待本地活跃记录"
+    active = sum(daily_counts[d.isoformat()] > 0 for d in parsed if start_d <= d <= end_d and d.isoformat() in daily_counts)
+    span_txt = f"近 {n_weeks} 周 · 活跃 {active} 天" if parsed else "等待本地活跃记录"
     parts.append(f'<text x="{gx0:.1f}" y="{ly_bot:.1f}" font-size="19" font-weight="800" fill="{label_color}">{span_txt}</text>')
     lx_start = gx0 + gw - 144
     parts.append(f'<text x="{lx_start - 10:.1f}" y="{ly_bot:.1f}" text-anchor="end" font-size="19" font-weight="800" fill="{label_color}">低</text>')
@@ -448,43 +464,30 @@ def _svg_heatmap(
     return "".join(parts), n_weeks
 
 
-def _svg_monthly_trend_wide(monthly: list[int], peak_col: str, bar_col: str, line_col: str, text_col: str, *, radius: int = 6) -> str:
+def _svg_monthly_trend_wide(monthly: list[int], peak_col: str, bar_col: str, text_col: str, *, radius: int = 6) -> str:
     vals = (monthly + [0] * 12)[:12]
     peak = max(vals) if any(vals) else 1
     vw, vh = 940, 240
     top_y, bot_y = 42, 194
     step = (vw - 20) / 12
-    gid = f"areaW_{peak_col.strip('#')}_{line_col.strip('#')}"
-    parts = [
-        f'<svg viewBox="0 0 {vw} {vh}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">',
-        f'<defs><linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1">'
-        f'<stop offset="0%" stop-color="{line_col}" stop-opacity="0.28"/>'
-        f'<stop offset="100%" stop-color="{line_col}" stop-opacity="0.01"/></linearGradient></defs>',
-    ]
+    parts = [f'<svg viewBox="0 0 {vw} {vh}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">']
     for frac in (0.33, 0.66, 1.0):
         gy = bot_y - (bot_y - top_y) * frac
         parts.append(f'<line x1="10" y1="{gy:.1f}" x2="{vw - 10}" y2="{gy:.1f}" stroke="{text_col}" stroke-opacity="0.18" stroke-dasharray="5 5"/>')
 
-    pts: list[tuple[float, float]] = []
     for i, v in enumerate(vals):
-        x1 = 10 + i * step + 9
-        bw = step - 18
-        bh = max(9, (bot_y - top_y) * (v / peak)) if v > 0 else 5
+        x1 = 10 + i * step + 12
+        bw = step - 24
+        bh = (bot_y - top_y) * v / peak
         is_pk = v == peak and v > 0
         col = peak_col if is_pk else (bar_col if v > 0 else "rgba(148,163,184,0.22)")
         parts.append(f'<rect x="{x1:.1f}" y="{bot_y - bh:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="{radius}" fill="{col}"/>')
         cx = x1 + bw / 2
-        pts.append((cx, bot_y - bh - 7))
         if v > 0 and (is_pk or v >= peak * 0.25):
-            parts.append(f'<text x="{cx:.1f}" y="{bot_y - bh - 18:.1f}" text-anchor="middle" font-size="{22 if is_pk else 19}" font-weight="900" fill="{peak_col if is_pk else text_col}">{v}</text>')
-        parts.append(f'<text x="{cx:.1f}" y="{bot_y + 32:.1f}" text-anchor="middle" font-size="21" font-weight="800" fill="{peak_col if is_pk else text_col}">{i + 1}月</text>')
+            parts.append(f'<text x="{cx:.1f}" y="{bot_y - bh - 12:.1f}" text-anchor="middle" font-size="{25 if is_pk else 21}" font-weight="700" fill="{peak_col if is_pk else text_col}">{v}</text>')
+        parts.append(f'<text x="{cx:.1f}" y="{bot_y + 32:.1f}" text-anchor="middle" font-size="21" font-weight="600" fill="{peak_col if is_pk else text_col}">{i + 1}月</text>')
 
-    poly_d = " ".join(f"{'M' if idx == 0 else 'L'}{px:.1f},{py:.1f}" for idx, (px, py) in enumerate(pts))
-    area_d = f"{poly_d} L{pts[-1][0]:.1f},{bot_y} L{pts[0][0]:.1f},{bot_y} Z"
-    parts.append(f'<path d="{area_d}" fill="url(#{gid})"/>')
-    parts.append(f'<path d="{poly_d}" fill="none" stroke="{line_col}" stroke-width="3.2" stroke-linejoin="round"/>')
-    for px, py in pts:
-        parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="5.2" fill="#fff" stroke="{line_col}" stroke-width="2.8"/>')
+    parts.append(f'<path d="M10 {bot_y}H{vw-10}" stroke="{text_col}" opacity=".3"/>')
     parts.append("</svg>")
     return "".join(parts)
 
@@ -499,14 +502,14 @@ def _svg_weekday_bars(weekdays: list[int], peak_col: str, bar_col: str, text_col
     for i, v in enumerate(vals):
         x1 = 8 + i * step + 6
         bw = step - 12
-        bh = max(12, (bot_y - top_y) * (v / peak)) if v > 0 else 6
+        bh = (bot_y - top_y) * v / peak
         is_pk = v == peak and v > 0
         col = peak_col if is_pk else (bar_col if v > 0 else "rgba(148,163,184,0.22)")
         parts.append(f'<rect x="{x1:.1f}" y="{bot_y - bh:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="{radius}" fill="{col}"/>')
         cx = x1 + bw / 2
         if v > 0:
-            parts.append(f'<text x="{cx:.1f}" y="{bot_y - bh - 12:.1f}" text-anchor="middle" font-size="{22 if is_pk else 19}" font-weight="900" fill="{peak_col if is_pk else text_col}">{v}</text>')
-        parts.append(f'<text x="{cx:.1f}" y="{bot_y + 32:.1f}" text-anchor="middle" font-size="23" font-weight="900" fill="{peak_col if is_pk else text_col}">周{WEEKDAY_SHORT_ZH[i]}</text>')
+            parts.append(f'<text x="{cx:.1f}" y="{bot_y - bh - 12:.1f}" text-anchor="middle" font-size="{25 if is_pk else 21}" font-weight="700" fill="{peak_col if is_pk else text_col}">{v}</text>')
+        parts.append(f'<text x="{cx:.1f}" y="{bot_y + 32:.1f}" text-anchor="middle" font-size="23" font-weight="700" fill="{peak_col if is_pk else text_col}">周{WEEKDAY_SHORT_ZH[i]}</text>')
     parts.append("</svg>")
     return "".join(parts)
 
@@ -595,15 +598,15 @@ def _svg_polar_clock(hourly: list[int], peak_hour: int, mode: str = "editorial")
         parts.append(f'<circle cx="{cx}" cy="{cy}" r="{r * 0.72:.1f}" fill="none" stroke="#1E3A2F" stroke-width="1.2" stroke-dasharray="3 4"/>')
         parts.append(f'<line x1="{cx - r}" y1="{cy}" x2="{cx + r}" y2="{cy}" stroke="#1B2B38" stroke-width="1.2"/>')
         parts.append(f'<line x1="{cx}" y1="{cy - r}" x2="{cx}" y2="{cy + r}" stroke="#1B2B38" stroke-width="1.2"/>')
-        parts.append(f'<circle cx="{cx}" cy="{cy}" r="{r_in - 2}" fill="#091018" stroke="#3FB950" stroke-width="2.2"/>')
+        parts.append(f'<circle cx="{cx}" cy="{cy}" r="{r_in - 2}" fill="#091018" stroke="#35BBA4" stroke-width="2.2"/>')
         for h, v in enumerate(vals):
             a = math.radians(-90 + h * 15)
             ro = r_in + 4 + (r - r_in - 4) * (0.18 + 0.82 * (v / peak)) if v > 0 else r_in + 8
             is_pk = h == peak_hour and v > 0
-            col = "#39FF14" if is_pk else ("#38BDF8" if 18 <= h <= 23 else ("#3FB950" if 6 <= h <= 17 else "#C084FC"))
-            glow = ' style="filter:drop-shadow(0 0 6px #39FF14)"' if is_pk else ""
+            col = "#56F6C9" if is_pk else ("#38BDF8" if 18 <= h <= 23 else ("#35BBA4" if 6 <= h <= 17 else "#ABAEFA"))
+            glow = ' style="filter:drop-shadow(0 0 6px #56F6C9)"' if is_pk else ""
             parts.append(f'<line x1="{cx + math.cos(a) * (r_in + 4):.1f}" y1="{cy + math.sin(a) * (r_in + 4):.1f}" x2="{cx + math.cos(a) * ro:.1f}" y2="{cy + math.sin(a) * ro:.1f}" stroke="{col}" stroke-width="{7.2 if is_pk else 4.8}" stroke-linecap="round" stroke-opacity="{1.0 if is_pk else 0.82}"{glow}/>')
-        parts.append(f'<text x="{cx}" y="{cy - 1}" text-anchor="middle" font-size="28" font-weight="900" fill="#39FF14">{peak_hour:02d}:00</text>')
+        parts.append(f'<text x="{cx}" y="{cy - 1}" text-anchor="middle" font-size="28" font-weight="900" fill="#56F6C9">{peak_hour:02d}:00</text>')
         parts.append(f'<text x="{cx}" y="{cy + 23}" text-anchor="middle" font-size="18" font-weight="800" fill="#38BDF8">峰值波峰</text>')
         tcol = "#8B949E"
     else:
@@ -626,87 +629,30 @@ def _svg_polar_clock(hourly: list[int], peak_hour: int, mode: str = "editorial")
     return "".join(parts)
 
 
-def _svg_orbital_constellation_dark(agents: list[dict[str, Any]], loc: str) -> str:
-    vw, vh = 300, 250
-    cx, cy, r = 150.0, 125.0, 92.0
+def _session_ring(agents: list[dict[str, Any]], colors: list[str], *, dark: bool = False) -> str:
+    """Use the same order and denominator as the adjacent session ranking."""
+    total = sum(a["sessions"] for a in agents)
+    ink, muted, track = ("#FFF6E7", "#E9C895", "#181817") if dark else ("#142443", "#506580", "#E0E7F3")
     parts = [
-        f'<svg viewBox="0 0 {vw} {vh}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">',
-        f'<rect x="1" y="1" width="{vw - 2}" height="{vh - 2}" fill="rgba(12,12,10,0.55)" stroke="rgba(229,183,105,0.44)" stroke-width="1.4"/>',
-        f'<line x1="14" y1="{cy}" x2="{vw - 14}" y2="{cy}" stroke="rgba(229,183,105,0.22)" stroke-width="1"/>',
-        f'<line x1="{cx}" y1="12" x2="{cx}" y2="{vh - 12}" stroke="rgba(229,183,105,0.22)" stroke-width="1"/>',
+        '<svg viewBox="0 0 300 300" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">',
+        f'<circle cx="150" cy="150" r="120" fill="{track if dark else "none"}" stroke="{track}" stroke-width="33"/>',
     ]
-    for frac in (0.48, 0.74, 0.96):
-        parts.append(f'<circle cx="{cx}" cy="{cy}" r="{r * frac:.1f}" fill="none" stroke="rgba(229,183,105,0.34)" stroke-width="1.2" stroke-dasharray="3 3"/>')
-    if agents:
-        cols = ["#D94A27", "#5B8DEF", "#34D399", "#E5B769", "#F472B6"]
-        sats = agents[1:5]
-        orbs = [(0.66, -34), (0.76, 34), (0.76, 146), (0.66, 214)]
-        for i, item in enumerate(sats):
-            of, deg = orbs[i]
-            ang = math.radians(deg)
-            sx, sy = cx + math.cos(ang) * r * of, cy + math.sin(ang) * r * of
-            col = cols[i + 1]
-            parts.append(f'<line x1="{cx}" y1="{cy}" x2="{sx:.1f}" y2="{sy:.1f}" stroke="{col}" stroke-width="1.8" stroke-opacity="0.72"/>')
-            parts.append(f'<circle cx="{sx:.1f}" cy="{sy:.1f}" r="15" fill="{col}" stroke="#141412" stroke-width="2"/>')
-            parts.append(f'<text x="{sx:.1f}" y="{sy + 5:.1f}" text-anchor="middle" font-size="14" font-weight="900" fill="#141412">{i + 2}</text>')
-            ly = sy + 28 if sy >= cy else sy - 19
-            lbl = item["agent"].split()[0][:12] if len(item["agent"]) > 12 else item["agent"]
-            parts.append(f'<text x="{sx:.1f}" y="{ly:.1f}" text-anchor="middle" font-size="15" font-weight="800" fill="#F6F1E8">{_esc(lbl)}</text>')
-        top = agents[0]
-        short = top["agent"].split()[0] if len(top["agent"]) > 8 else top["agent"]
-        parts.append(f'<circle cx="{cx}" cy="{cy}" r="36" fill="#D94A27" stroke="#E5B769" stroke-width="2.4"/>')
-        parts.append(f'<text x="{cx}" y="{cy - 3}" text-anchor="middle" font-size="16" font-weight="900" fill="#F6F1E8">{_esc(short)}</text>')
-        parts.append(f'<text x="{cx}" y="{cy + 16}" text-anchor="middle" font-size="14.5" font-weight="800" fill="#FCE0D4">{_esc(_fmt(top["tokens"], loc))}</text>')
-    parts.append("</svg>")
-    return "".join(parts)
-
-
-def _svg_bubble_cluster_glass(agents: list[dict[str, Any]], loc: str) -> str:
-    vw, vh = 396, 368
-    cx, cy = 198.0, 180.0
-    parts = [f'<svg viewBox="0 0 {vw} {vh}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs>']
-    grads = [
-        ("bg0", "#3B82F6", "#1D4ED8", "#93C5FD"),
-        ("bg1", "#6366F1", "#4338CA", "#A5B4FC"),
-        ("bg2", "#10B981", "#047857", "#6EE7B7"),
-        ("bg3", "#F59E0B", "#D97706", "#FDE68A"),
-        ("bg4", "#0EA5E9", "#0369A1", "#7DD3FC"),
-        ("bg5", "#EC4899", "#BE185D", "#F9A8D4"),
-    ]
-    for gid, c1, c2, _ in grads:
+    offset = 0.0
+    for agent, col in zip(agents, colors):
+        if not total:
+            break
+        share = 100 * agent["sessions"] / total
         parts.append(
-            f'<linearGradient id="{gid}" x1="15%" y1="10%" x2="85%" y2="90%">'
-            f'<stop offset="0%" stop-color="{c1}" stop-opacity="0.90"/>'
-            f'<stop offset="100%" stop-color="{c2}" stop-opacity="0.96"/></linearGradient>'
+            f'<circle cx="150" cy="150" r="120" pathLength="100" transform="rotate(-90 150 150)" '
+            f'fill="none" stroke="{col}" stroke-width="33" stroke-dasharray="{share} 100" stroke-dashoffset="{-offset}"/>'
         )
-    parts.append("</defs>")
-    top6 = agents[:6]
-    tot_s = sum(a["sessions"] for a in top6) or 1
-    layouts = [(-48, -16, 76), (76, -58, 56), (82, 50, 48), (-10, 96, 44), (-112, 76, 38), (112, 126, 34)]
-    for i, item in enumerate(top6):
-        ox, oy, br = layouts[i]
-        bx, by = cx + ox, cy + oy
-        pct = int(round(100 * item["sessions"] / tot_s))
-        short = item["agent"].split()[0] if len(item["agent"]) > 11 else item["agent"]
-        rim_col = grads[i % 6][3]
-        parts.append(
-            f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="{br}" fill="url(#bg{i % 6})" '
-            f'stroke="{rim_col}" stroke-opacity="0.72" stroke-width="1.8" '
-            f'style="filter:drop-shadow(0 10px 18px rgba(15,23,42,0.16))"/>'
-        )
-        parts.append(
-            f'<path d="M{bx - br * 0.56:.1f},{by - br * 0.42:.1f} A{br * 0.72:.1f},{br * 0.72:.1f} 0 0,1 {bx + br * 0.42:.1f},{by - br * 0.56:.1f}" '
-            f'fill="none" stroke="#FFFFFF" stroke-opacity="0.50" stroke-width="2.6" stroke-linecap="round"/>'
-        )
-        if br >= 44:
-            fsz = 22 if br > 60 else (15 if len(short) >= 10 else 17)
-            parts.append(f'<text x="{bx:.1f}" y="{by - 4:.1f}" text-anchor="middle" font-size="{fsz}" font-weight="900" fill="#fff">{_esc(short)}</text>')
-            parts.append(f'<text x="{bx:.1f}" y="{by + (22 if br > 60 else 19):.1f}" text-anchor="middle" font-size="{21 if br > 60 else 17}" font-weight="900" fill="#E0F2FE">{pct}%</text>')
-        else:
-            short_s = item["agent"].split()[0]
-            parts.append(f'<text x="{bx:.1f}" y="{by - 3:.1f}" text-anchor="middle" font-size="14.5" font-weight="900" fill="#fff">{_esc(short_s[:7])}</text>')
-            parts.append(f'<text x="{bx:.1f}" y="{by + 16:.1f}" text-anchor="middle" font-size="15.5" font-weight="900" fill="#E0F2FE">{pct}%</text>')
-    parts.append("</svg>")
+        offset += share
+    pct = _fmt_pct(agents[0]["sessions"], total) if agents else "—"
+    parts.extend([
+        f'<text x="150" y="156" fill="{ink}" text-anchor="middle" font-size="60" font-weight="700">{pct}</text>',
+        f'<text x="150" y="195" fill="{muted}" text-anchor="middle" font-size="23">首位会话占比</text>',
+        '</svg>',
+    ])
     return "".join(parts)
 
 
@@ -745,43 +691,6 @@ def _svg_token_sankey_wide(in_t: int, cache_t: int, out_t: int, reason_t: int, l
     return "".join(parts)
 
 
-def _svg_cyber_hypercube(year: int) -> str:
-    return (
-        '<svg viewBox="0 0 200 184" width="224" height="204" xmlns="http://www.w3.org/2000/svg">'
-        '<defs>'
-        '<radialGradient id="tmCore" cx="50%" cy="50%" r="50%">'
-        '<stop offset="0%" stop-color="#39FF14" stop-opacity="0.58"/>'
-        '<stop offset="55%" stop-color="#38BDF8" stop-opacity="0.18"/>'
-        '<stop offset="100%" stop-color="#080D14" stop-opacity="0"/>'
-        '</radialGradient>'
-        '</defs>'
-        '<circle cx="100" cy="88" r="74" fill="url(#tmCore)"/>'
-        '<circle cx="100" cy="88" r="68" fill="none" stroke="#1E3A2F" stroke-width="1.2" stroke-dasharray="6 5"/>'
-        '<circle cx="100" cy="88" r="52" fill="none" stroke="#1F364D" stroke-width="1"/>'
-        '<line x1="18" y1="88" x2="36" y2="88" stroke="#38BDF8" stroke-width="1.4"/>'
-        '<line x1="164" y1="88" x2="182" y2="88" stroke="#38BDF8" stroke-width="1.4"/>'
-        '<line x1="100" y1="12" x2="100" y2="26" stroke="#39FF14" stroke-width="1.4"/>'
-        '<line x1="100" y1="150" x2="100" y2="164" stroke="#39FF14" stroke-width="1.4"/>'
-        '<polygon points="100,26 154,57 154,119 100,150 46,119 46,57" fill="rgba(57,255,20,0.06)" stroke="#39FF14" stroke-width="2.2" style="filter:drop-shadow(0 0 6px rgba(57,255,20,0.6))"/>'
-        '<polyline points="46,57 100,88 154,57" fill="none" stroke="#39FF14" stroke-width="1.8" stroke-opacity="0.85"/>'
-        '<line x1="100" y1="88" x2="100" y2="150" stroke="#39FF14" stroke-width="1.8" stroke-opacity="0.85"/>'
-        '<polygon points="100,48 134,68 134,108 100,128 66,108 66,68" fill="rgba(56,189,248,0.12)" stroke="#38BDF8" stroke-width="1.8" style="filter:drop-shadow(0 0 5px rgba(56,189,248,0.55))"/>'
-        '<line x1="100" y1="26" x2="100" y2="48" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="3 2"/>'
-        '<line x1="154" y1="57" x2="134" y2="68" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="3 2"/>'
-        '<line x1="154" y1="119" x2="134" y2="108" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="3 2"/>'
-        '<line x1="100" y1="150" x2="100" y2="128" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="3 2"/>'
-        '<line x1="46" y1="119" x2="66" y2="108" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="3 2"/>'
-        '<line x1="46" y1="57" x2="66" y2="68" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="3 2"/>'
-        '<circle cx="100" cy="88" r="10" fill="#39FF14" style="filter:drop-shadow(0 0 10px #39FF14)"/>'
-        '<circle cx="100" cy="88" r="4.5" fill="#E6EDF3"/>'
-        '<circle cx="100" cy="26" r="3.5" fill="#39FF14"/><circle cx="154" cy="57" r="3.5" fill="#38BDF8"/>'
-        '<circle cx="154" cy="119" r="3.5" fill="#39FF14"/><circle cx="100" cy="150" r="3.5" fill="#38BDF8"/>'
-        '<circle cx="46" cy="119" r="3.5" fill="#39FF14"/><circle cx="46" cy="57" r="3.5" fill="#38BDF8"/>'
-        f'<text x="100" y="179" text-anchor="middle" font-family="monospace" font-size="14.5" font-weight="900" fill="#39FF14" letter-spacing="2">WRAPPED::{year}</text>'
-        '</svg>'
-    )
-
-
 def _svg_copperplate_chronometer() -> str:
     ticks = []
     for i in range(24):
@@ -805,26 +714,26 @@ def _svg_copperplate_chronometer() -> str:
     )
 
 
-def _svg_activity_rings(cache_pct: int, streak_ratio: float, breadth_ratio: float) -> str:
+def _svg_activity_rings(cache_pct: int, agent_ratio: float, attendance_ratio: float) -> str:
     vw, vh = 200, 200
     cx, cy = 100.0, 100.0
     rings = [
-        (84, 15, max(0.08, min(0.99, cache_pct / 100.0)), "#059669", "#D1FAE5"),
-        (64, 15, max(0.08, min(0.99, streak_ratio)), "#2563EB", "#DBEAFE"),
-        (44, 15, max(0.08, min(0.99, breadth_ratio)), "#4F46E5", "#E0E7FF"),
+        (84, 15, max(0, min(1, cache_pct / 100.0)), "#059669", "#D1FAE5"),
+        (64, 15, max(0, min(1, agent_ratio)), "#2563EB", "#DBEAFE"),
+        (44, 15, max(0, min(1, attendance_ratio)), "#4F46E5", "#E0E7FF"),
     ]
     parts = [f'<svg viewBox="0 0 {vw} {vh}" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">']
     for r, sw, frac, col, trk in rings:
         circ = 2 * math.pi * r
         dash = circ * frac
         parts.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{trk}" stroke-width="{sw}"/>')
+        if dash == 0:
+            continue
         parts.append(
             f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{col}" stroke-width="{sw}" '
             f'stroke-linecap="round" stroke-dasharray="{dash:.1f} {circ:.1f}" transform="rotate(-90 {cx} {cy})" '
             f'style="filter:drop-shadow(0 0 4px {col}55)"/>'
         )
-    parts.append(f'<text x="{cx}" y="{cy}" text-anchor="middle" font-size="28" font-weight="900" fill="#0F172A">{cache_pct}%</text>')
-    parts.append(f'<text x="{cx}" y="{cy + 21}" text-anchor="middle" font-size="16" font-weight="800" fill="#059669">三环</text>')
     parts.append("</svg>")
     return "".join(parts)
 
@@ -845,36 +754,6 @@ def _svg_guilloche_band(ink: str = "#191917", accent: str = "#BA322A") -> str:
         rx = (k + 0.5) * (vw / 7)
         parts.append(f'<circle cx="{rx:.1f}" cy="{cy}" r="8" fill="#FCFAF5" stroke="{ink}" stroke-width="1.2"/>')
         parts.append(f'<polygon points="{rx:.1f},{cy - 5} {rx + 5:.1f},{cy} {rx:.1f},{cy + 5} {rx - 5:.1f},{cy}" fill="{accent}"/>')
-    parts.append("</svg>")
-    return "".join(parts)
-
-
-def _svg_bauhaus_ribbon() -> str:
-    vw, vh = 1008, 24
-    cols = ["#D94A27", "#224E9C", "#B68434", "#226E4C", "#161614"]
-    u = 28
-    parts = [
-        f'<svg viewBox="0 0 {vw} {vh}" width="100%" height="{vh}" xmlns="http://www.w3.org/2000/svg">',
-        f'<rect width="{vw}" height="{vh}" fill="#EAE4D8"/>',
-        f'<line x1="0" y1="1" x2="{vw}" y2="1" stroke="#161614" stroke-width="1.4"/>',
-        f'<line x1="0" y1="{vh - 1}" x2="{vw}" y2="{vh - 1}" stroke="#161614" stroke-width="1.4"/>',
-    ]
-    for i in range(vw // u):
-        x = i * u
-        col = cols[i % len(cols)]
-        k = i % 6
-        if k == 0:
-            parts.append(f'<path d="M{x + 3},{vh - 3} A11,11 0 0,1 {x + u - 3},{vh - 3} Z" fill="{col}"/>')
-        elif k == 1:
-            parts.append(f'<polygon points="{x + 3},{vh - 3} {x + u / 2},3 {x + u - 3},{vh - 3}" fill="{col}"/>')
-        elif k == 2:
-            parts.append(f'<circle cx="{x + u / 2}" cy="{vh / 2}" r="7.5" fill="none" stroke="#161614" stroke-width="1.5"/><circle cx="{x + u / 2}" cy="{vh / 2}" r="3" fill="#D94A27"/>')
-        elif k == 3:
-            parts.append(f'<path d="M{x + 4},{vh - 3} L{x + 11},3 M{x + 11},{vh - 3} L{x + 18},3 M{x + 18},{vh - 3} L{x + 25},3" stroke="{col}" stroke-width="1.5"/>')
-        elif k == 4:
-            parts.append(f'<rect x="{x + 5}" y="4" width="{u - 10}" height="{vh - 8}" fill="{col}"/>')
-        else:
-            parts.append(f'<line x1="{x + u / 2}" y1="3" x2="{x + u / 2}" y2="{vh - 3}" stroke="#161614" stroke-width="1.3"/><line x1="{x + 4}" y1="{vh / 2}" x2="{x + u - 4}" y2="{vh / 2}" stroke="#161614" stroke-width="1.3"/>')
     parts.append("</svg>")
     return "".join(parts)
 
@@ -962,7 +841,7 @@ def _render_radar_axis_bars(
             f'<span style="font-size:25px;font-weight:900;color:{label_col}">{_esc(lbl)}</span>'
             f'<span class="tnum" style="font-size:25px;font-weight:900;color:{c}">{sc} / 100</span></div>'
             f'<div style="height:15px;border-radius:{radius}px;background:{track_bg};overflow:hidden">'
-            f'<div style="height:100%;width:{max(8, min(100, sc))}%;border-radius:{radius}px;background:{c}"></div></div></div>'
+            f'<div style="height:100%;width:{max(0, min(100, sc))}%;border-radius:{radius}px;background:{c}"></div></div></div>'
         )
     return f'<div style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;height:100%">{"".join(rows)}</div>'
 
@@ -1013,7 +892,7 @@ body.capture-mode .theme-row { gap: 0; }
   background-color: #F4F0E8;
   background-size: cover; background-position: center;
   color: #161614;
-  padding: 28px 34px 26px;
+  padding: 32px 40px 30px;
   display: flex; flex-direction: column; gap: 16px;
 }
 .ed::before {
@@ -1032,7 +911,7 @@ body.capture-mode .theme-row { gap: 0; }
   border-top: 3.5px solid #161614; border-bottom: 1.5px solid #C8C2B6;
   padding: 9px 0 8px;
 }
-.ed-brand { font-family: var(--font-serif); font-size: 27px; font-weight: 900; letter-spacing: 1px; display: flex; align-items: center; gap: 10px; }
+.ed-brand { font-family: var(--font-serif); font-size: 32px; font-weight: 900; letter-spacing: 2px; display: flex; align-items: center; gap: 10px; }
 .ed-cmyk { display: inline-flex; gap: 5px; }
 .ed-cmyk i { display: inline-block; width: 12px; height: 12px; }
 .ed-mid { font-size: 22px; font-weight: 800; color: #58534A; }
@@ -1040,39 +919,53 @@ body.capture-mode .theme-row { gap: 0; }
 .ed-hero {
   position: relative; background-color: #181816; background-size: cover; background-position: center;
   border: 2px solid #161614; color: #F6F1E8; overflow: hidden; flex-shrink: 0;
-  box-shadow: 0 14px 32px rgba(22,22,20,0.20);
+  box-shadow: 0 4px 0 #BFB8AA;
 }
 .ed-hero-scrim {
   position: absolute; inset: 0;
   background: linear-gradient(90deg, rgba(18,18,16,0.93) 0%, rgba(18,18,16,0.80) 54%, rgba(18,18,16,0.22) 86%, rgba(18,18,16,0.08) 100%);
 }
-.ed-hero-inner { position: relative; z-index: 2; padding: 26px 28px 0; }
 .ed-watermark {
   position: absolute; right: 18px; bottom: -26px; font-size: 220px; font-weight: 900; line-height: 1;
   color: rgba(246,241,232,0.055); pointer-events: none; z-index: 1; font-family: var(--font-mono);
 }
-.ed-sticker {
-  position: absolute; z-index: 20; padding: 9px 18px; font-size: 21px; font-weight: 900;
-  border: 2px solid #161614; box-shadow: 4px 4px 0 #161614; letter-spacing: 0.4px;
-}
 .ed-panel {
-  background: rgba(249,246,239,0.88); border: 1.5px solid #C8C2B6; position: relative;
+  background: rgba(255,253,246,0.38); border-top: 3px solid #242522; position: relative;
 }
-.ed-panel.strong { border: 2px solid #161614; background: rgba(250,247,241,0.95); }
+.ed-panel.strong { border-top: 4px solid #161614; background: rgba(250,247,241,0.68); }
 .ed-halftone {
   background-image: radial-gradient(rgba(22,22,20,0.14) 1.2px, transparent 1.2px);
   background-size: 7px 7px;
 }
-.ed-kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.ed-kpi {
-  background: rgba(249,246,239,0.92); border: 1.5px solid #C8C2B6;
-  border-top: 7px solid var(--accent, #D94A27); padding: 24px 24px 22px;
-  position: relative; overflow: hidden;
-}
-.ed-kpi-bgnum {
-  position: absolute; right: 12px; bottom: -18px; font-size: 112px; font-weight: 900;
-  color: rgba(22,22,20,0.045); font-family: var(--font-mono); pointer-events: none;
-}
+.card .tool-name { min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.rc-dot-row .tool-name { max-width:68%; }
+.card .tm-summary-tool { display:inline-block; vertical-align:bottom; max-width:245px; }
+.hero-value { display:flex; align-items:baseline; white-space:nowrap; line-height:1.08; font-weight:800; letter-spacing:-.05em; }
+.hero-value span { margin-left:.14em; font:700 .49em/1 var(--font-sans); letter-spacing:0; }
+.ed-cover { height:590px; overflow:hidden; padding:26px 0; }
+.ed-cover svg { position:absolute; right:-74px; top:0; mix-blend-mode:multiply; }
+.ed-edition, .ed-period, .ed-total, .ed-colophon small { font:700 24px var(--font-mono); letter-spacing:2px; }
+.ed-edition, .ed-colophon small, .ed-kpi b { color:#BD391B; }
+.ed-cover h1 { margin:20px 0 62px; font:900 80px/1.2 var(--font-serif); letter-spacing:3px; }
+.ed-caption { font-size:28px; font-weight:600; }
+.ed-cover .hero-value { font-family:Arial,var(--font-sans); margin:8px 0; }
+.ed-total { font-size:29px; letter-spacing:0; }
+.ed-period { position:absolute; bottom:24px; color:#625C50; }
+.ed-lead { background:#191A18; color:#FFF8E9; padding:22px 24px; font:700 28px/1.4 var(--font-serif); }
+.ed-kpi-grid, .ed-notes { display:grid; grid-template-columns:repeat(2,1fr); }
+.ed-kpi { padding:24px 0; border-bottom:2px solid #A19B8F; font-size:28px; font-weight:650; }
+.ed-kpi:nth-child(odd), .ed-notes>div:first-child { border-right:1px solid #A19B8F; }
+.ed-kpi:nth-child(even), .ed-notes>div+div { padding-left:35px; }
+.ed-kpi b { font:700 24px var(--font-mono); margin-right:22px; }
+.ed-kpi strong { display:block; font:700 100px/1.12 Arial,var(--font-sans); letter-spacing:-4px; margin:10px 0; }
+.ed-kpi span, .ed-notes { font-size:24px; font-weight:550; color:#58534A; }
+.ed-notes { padding:12px 0; }
+.ed-notes strong { display:block; font-size:40px; letter-spacing:-1px; color:#1E3D70; }
+.ed-colophon { flex:1; border-top:5px solid; display:flex; justify-content:space-between; align-items:center; }
+.ed-colophon h2 { font:900 54px/1.4 var(--font-serif); margin:10px 0; }
+.ed-colophon p { font-size:25px; font-weight:550; }
+.ed-grade { display:grid; place-content:center; text-align:center; background:#D9411A; color:#FFF8E9; width:185px; height:185px; border-radius:50%; font:700 24px var(--font-mono); }
+.ed-grade strong { font:900 66px/1.2 Arial,sans-serif; letter-spacing:-3px; }
 .ed-footer {
   margin-top: auto; border-top: 2.5px solid #161614; padding-top: 11px;
   display: flex; justify-content: space-between; align-items: center;
@@ -1081,7 +974,7 @@ body.capture-mode .theme-row { gap: 0; }
 
 /* ================= THEME 2: RECEIPT ================= */
 .card.rc {
-  background-color: #DED8CC; background-size: cover; background-position: center;
+  background-blend-mode: multiply; background-color: #B0AAA2; background-size: cover; background-position: center;
   padding: 24px 28px; display: flex; justify-content: center; align-items: stretch;
 }
 .rc-tape {
@@ -1122,7 +1015,29 @@ body.capture-mode .theme-row { gap: 0; }
     10% calc(100% - 8px), 8.5% 100%, 7% calc(100% - 8px), 5.5% 100%, 4% calc(100% - 8px), 2.5% 100%, 1% calc(100% - 8px), 0% 100%
   );
 }
-.rc-frieze { width: 100%; height: 26px; object-fit: cover; mix-blend-mode: multiply; opacity: 0.90; filter: brightness(1.06) contrast(1.16); }
+.rc-frieze { display:flex; align-items:center; justify-content:center; gap:22px; color:#8C4036; font:600 20px var(--font-mono); }
+.rc-frieze::before, .rc-frieze::after { content:""; width:27%; border-top:3px double currentColor; }
+.rc-receipt-head { display:grid; grid-template-columns:152px 1fr 152px; align-items:center; text-align:center; padding:12px 18px; font:600 24px var(--font-mono); }
+.rc-receipt-head img { width:140px; height:140px; object-fit:contain; }
+.rc-receipt-head h1 { font:900 67px var(--font-serif); letter-spacing:.08em; margin:7px 0; }
+.rc-receipt-head .rc-stamp { position:relative; transform:rotate(-11deg); padding:12px; font-size:22px; }
+.rc-receipt-head strong { display:block; font:800 50px/1.1 var(--font-mono); }
+.rc-total { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; height:368px; border-block:6px double; font:600 29px var(--font-mono); }
+.rc-total svg { position:absolute; inset:0; }
+.rc-total .hero-value { color:#AC3226; margin:10px 0; }
+.rc-analogy { text-align:center; font:700 29px var(--font-serif); padding:12px 0; }
+.rc-ledger { flex:1; display:flex; flex-direction:column; border-block:2px solid; }
+.rc-ledger section { flex:1; display:flex; align-items:center; gap:24px; padding:0 14px; }
+.rc-ledger section + section { border-top:1px dashed #BFB5A3; }
+.rc-ledger i { font:600 24px var(--font-mono); color:#A23727; }
+.rc-ledger b { font:800 34px var(--font-serif); }
+.rc-ledger small { display:block; margin-top:8px; color:#625E56; font:500 23px var(--font-sans); }
+.rc-ledger strong { font:700 66px var(--font-mono); letter-spacing:-.05em; }
+.rc-balance { display:flex; justify-content:space-between; align-items:center; font-size:28px; padding:20px 14px; }
+.rc-balance b { color:#A23727; font:700 39px var(--font-mono); }
+.rc-coupon { border-top:3px dashed #8A8173; display:grid; grid-template-columns:1fr 350px; align-items:center; gap:30px; padding:42px 16px 28px; font:600 23px var(--font-mono); }
+.rc-coupon strong { display:block; font:800 49px var(--font-serif); margin:10px 0; }
+.rc-coupon aside { text-align:center; letter-spacing:3px; }
 .rc-double { border-top: 2px solid #191917; border-bottom: 1px solid #191917; height: 5px; }
 .rc-dashed { border-top: 1.5px dashed #B8B0A2; }
 .rc-dot-row { display: flex; align-items: baseline; gap: 10px; font-size: 24px; font-weight: 800; }
@@ -1144,7 +1059,7 @@ body.capture-mode .theme-row { gap: 0; }
 .card.bt {
   background-color: #EEF2F8;
   background-size: cover; background-position: center;
-  padding: 28px 34px 26px; display: flex; flex-direction: column; gap: 16px; color: #0F172A;
+  padding: 32px 40px 30px; display: flex; flex-direction: column; gap: 16px; color: #0F172A;
 }
 .bt::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -1163,13 +1078,31 @@ body.capture-mode .theme-row { gap: 0; }
   box-shadow: 0 4px 12px rgba(15,23,42,0.06), inset 0 1px 0 #fff;
 }
 .bt-dot { width: 10px; height: 10px; border-radius: 50%; background: #CBD5E1; }
-.bt-dot.on { background: #2563EB; box-shadow: 0 0 8px rgba(37,99,235,0.6); }
+.bt-dot.on { background:#315FE2; width:32px; border-radius:6px; }
+.bt-header > div:first-child::before { content:""; display:block; align-self:center; width:9px; height:32px; border-radius:6px; background:#2858CD; transform:skew(-20deg); box-shadow:13px 0 #6589F2,26px 0 #8ABEF8; margin:0 30px 0 6px; }
+.bt-orbit { height:594px; overflow:hidden; padding:48px 42px; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; }
+.bt-glass.bt-orbit { background:radial-gradient(circle at 80% 38%,#FFF,#FFFFFF00 36%),linear-gradient(132deg,#FBFDFF,#DEE9FF 55%,#BBCAFF); }
+.bt-orbit svg { position:absolute; right:-41px; top:-6px; overflow:visible; }
+.bt-orbit h1 { font-size:50px; margin:48px 0 6px; letter-spacing:-.04em; }
+.bt-orbit .hero-value { color:#193C9D; margin-bottom:15px; z-index:1; }
+.bt-orbit small, .bt-profile small { font:600 26px var(--font-sans); color:#47618A; }
+.bt-orbit p { margin:auto 0 0; font-size:29px; font-weight:600; z-index:1; }
+.bt-tiles { flex:1; display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+.bt-tiles section { padding:30px 36px; display:flex; flex-direction:column; justify-content:space-evenly; }
+.bt-tiles header { display:flex; gap:16px; align-items:center; font-weight:700; font-size:31px; }
+.bt-tiles strong { font:700 86px/1.15 var(--font-sans); letter-spacing:-.045em; }
+.bt-tiles small { font-size:25px; color:#506580; }
+.bt-profile { padding:36px 40px; display:grid; grid-template-columns:1fr 279px; gap:24px; align-items:center; }
+.bt-profile h2 { font-size:60px; margin:12px 0; }
+.bt-profile footer { border-top:1px solid #C8D5ED; grid-column:1/-1; display:flex; justify-content:space-between; padding-top:28px; font-size:25px; color:#405575; }
+.bt-profile footer b { display:block; font-size:34px; margin-top:8px; }
+
 .bt-glass {
   background: rgba(255,255,255,0.88);
   backdrop-filter: blur(22px) saturate(160%);
   border: 1.5px solid rgba(255,255,255,0.96);
-  border-radius: 26px;
-  box-shadow: 0 14px 32px rgba(15,23,42,0.08), 0 2px 6px rgba(37,99,235,0.05), inset 0 1.5px 0 #FFFFFF;
+  border-radius: 34px;
+  box-shadow: 0 10px 26px rgba(34,62,122,0.06), 0 2px 6px rgba(37,99,235,0.05), inset 0 1.5px 0 #FFFFFF;
   position: relative;
 }
 .bt-hero {
@@ -1196,7 +1129,7 @@ body.capture-mode .theme-row { gap: 0; }
 /* ================= THEME 4: LINUX TERMINAL ================= */
 .card.tm {
   background:
-    radial-gradient(circle at 15% 12%, rgba(57,255,20,0.09), transparent 42%),
+    radial-gradient(circle at 15% 12%, rgba(86,246,201,0.09), transparent 42%),
     radial-gradient(circle at 86% 88%, rgba(56,189,248,0.10), transparent 45%),
     linear-gradient(160deg, #06090F 0%, #0A1018 55%, #070D14 100%);
   padding: 20px 22px; display: flex; flex-direction: column; color: #E6EDF3;
@@ -1210,7 +1143,7 @@ body.capture-mode .theme-row { gap: 0; }
   position: relative; z-index: 2; flex: 1; display: flex; flex-direction: column;
   background: rgba(11, 16, 24, 0.95);
   border: 1.5px solid #263549; border-radius: 16px; overflow: hidden;
-  box-shadow: 0 24px 54px rgba(0,0,0,0.68), 0 0 0 1px rgba(57,255,20,0.09), inset 0 1px 0 rgba(255,255,255,0.07);
+  box-shadow: 0 24px 54px rgba(0,0,0,0.68), 0 0 0 1px rgba(86,246,201,0.09), inset 0 1px 0 rgba(255,255,255,0.07);
 }
 .tm-titlebar {
   height: 50px; background: #121A26; border-bottom: 1.5px solid #243245;
@@ -1232,17 +1165,36 @@ body.capture-mode .theme-row { gap: 0; }
 }
 .tm-box {
   position: relative; background: rgba(11, 17, 26, 0.92);
-  border: 1.5px solid #1F2E42; border-radius: 11px; padding: 20px 18px 16px;
+  border: 1.5px solid #1F2E42; border-radius: 5px; padding: 20px 18px 16px;
 }
-.tm-box.glow-g { background: rgba(14, 23, 34, 0.96); border-color: rgba(57,255,20,0.52); box-shadow: inset 0 0 26px rgba(57,255,20,0.05); }
+.tm-box.glow-g { background: rgba(14, 23, 34, 0.96); border-color: rgba(86,246,201,0.52); box-shadow: inset 0 0 26px rgba(86,246,201,0.05); }
 .tm-box.glow-c { background: rgba(13, 21, 32, 0.95); border-color: rgba(56,189,248,0.50); box-shadow: inset 0 0 24px rgba(56,189,248,0.05); }
 .tm-box-tag {
   position: absolute; top: -14px; left: 16px; background: #0B1018; padding: 0 10px;
-  font-size: 19px; font-weight: 900; color: #38BDF8; letter-spacing: 0.4px;
+  font-size: 21px; font-weight: 600; color: #75CFFF; letter-spacing: 0.4px;
 }
-.tm-box-tag.g { color: #39FF14; }
-.tm-box-tag.y { color: #FBBF24; }
-.tm-box-tag.m { color: #C084FC; }
+.tm-box-tag.g { color: #56F6C9; }
+.tm-box-tag.y { color: #F6C887; }
+.tm-box-tag.m { color: #ABAEFA; }
+#tm-01 .tm-body { gap:30px; }
+.tm-box.tm-signal { padding:44px 34px 30px; background:radial-gradient(ellipse at 75% 44%,#143044,#0B131F 68%); }
+.tm-signal svg { position:absolute; right:0; top:44px; width:46%; mask-image:linear-gradient(90deg,transparent,#000 24%); }
+.tm-signal small { color:#ACBFD1; font-size:26px; }
+.tm-signal h1 { margin:60px 0 10px; font-size:40px; }
+.tm-signal .hero-value { position:relative; color:#56F6C9; margin-bottom:18px; }
+.tm-signal p { margin:58px 0 0; padding-top:26px; border-top:1px solid #355266; font:500 27px var(--font-sans); }
+.tm-box.tm-counts { flex:1; display:grid; grid-template-columns:1fr 1fr; padding:20px 0; }
+.tm-counts section { display:flex; flex-direction:column; justify-content:space-evenly; padding:24px 32px; }
+.tm-counts section:nth-of-type(odd) { border-right:1px solid #294156; }
+.tm-counts section:nth-of-type(-n+2) { border-bottom:1px solid #294156; }
+.tm-counts header, .tm-profile header { display:flex; justify-content:space-between; align-items:center; font-size:28px; color:#75CFFF; }
+.tm-counts header span, .tm-counts small { font:500 24px var(--font-sans); color:#A9BED4; }
+.tm-counts strong { font:700 82px/1.1 var(--font-mono); letter-spacing:-.05em; }
+.tm-box.tm-profile { padding:40px 34px; border-color:#35665F; }
+.tm-profile header { font:700 54px var(--font-sans); color:#56F6C9; margin-bottom:34px; }
+.tm-profile b { font:600 32px var(--font-mono); color:#F6C887; }
+.tm-profile div { font-size:29px; border-top:1px dashed #344458; padding:17px 0; }
+.tm-profile div span { display:inline-block; width:192px; color:#8FAEC8; }
 .tm-bar-track {
   height: 14px; background: #162130; border: 1px solid #233348; border-radius: 3px; overflow: hidden;
 }
@@ -1284,9 +1236,9 @@ def _render_heatmap_with_sidecar(
         data["daily_counts"], data["year"], heat_cols, label_col, radius=radius, glow_col=glow_col
     )
     cards = "".join(
-        f'<div style="background:{card_bg};border:{card_border};border-radius:10px;padding:12px 15px;display:flex;justify-content:space-between;align-items:center">'
-        f'<div><div style="font-size:20px;font-weight:900;color:{sub_col}">{_esc(k)}</div>'
-        f'<div style="font-size:18px;font-weight:700;color:{sub_col};opacity:0.88;margin-top:3px">{_esc(sub)}</div></div>'
+        f'<div style="background:{card_bg};border:{card_border};border-radius:10px;padding:7px 14px;display:flex;justify-content:space-between;align-items:center">'
+        f'<div><div style="font-size:22px;font-weight:700;color:{sub_col}">{_esc(k)}</div>'
+        f'<div style="font-size:20px;font-weight:500;color:{sub_col};opacity:0.88;margin-top:3px">{_esc(sub)}</div></div>'
         f'<div class="tnum" style="font-size:34px;font-weight:900;color:{col}">{_esc(val)}</div></div>'
         for k, val, sub, col in sidecar_items
     )
@@ -1307,90 +1259,54 @@ def _ed_masthead(data: Mapping[str, Any], page: int, tag: str) -> str:
         '<div class="ed-masthead">'
         '<div class="ed-brand">智能体年鉴 <span class="ed-cmyk"><i style="background:#161614"></i><i style="background:#D94A27"></i><i style="background:#224E9C"></i><i style="background:#226E4C"></i><i style="background:#B68434"></i></span></div>'
         f'<div class="ed-mid">{data["year"]} 年度人物卷宗 · {_esc(tag)}</div>'
-        f'<div class="ed-pg tnum">FIG.0{page} · 第 0{page}/04 联</div>'
+        f'<div class="ed-pg tnum">Nº 0{page}　/　04</div>'
         '</div>'
     )
+
+
+def _cover_metrics(data: Mapping[str, Any]) -> list[tuple[str, int, str]]:
+    return [
+        ("协作会话", data["sessions"], f'日均 {data["sessions_per_day"]:.1f} 次 · {data["agent_count"]} 个平台'),
+        ("往来消息", data["messages"], f'每次会话平均 {data["messages_per_session"]:.1f} 条'),
+        ("工具调用", data["tool_calls"], f'每条消息平均调用 {data["tool_per_msg"]} 次'),
+        ("活跃天数", data["active_days"], f'最长连续 {data["streak_n"]} 天 · 出勤率 {data["attendance_pct"]}%'),
+    ]
 
 
 def _build_ed_pages(data: dict[str, Any]) -> list[str]:
     loc = data["locale"]
     bg_paper = _asset_uri("gflow_ed_paper_bg.jpg")
-    hero1 = _asset_uri("scene_editorial_hero.jpg")
     hero2 = _asset_uri_first("gflow_ed_p2_hero.jpg", "scene_editorial_rhythm.jpg", "scene_editorial_hero.jpg")
     hero3 = _asset_uri("scene_editorial_rhythm.jpg")
     hero4 = _asset_uri("scene_editorial_finale.jpg")
-    motif1 = _asset_uri("motif_swiss_editorial.jpg")
     closing = _asset_uri_first("gflow_ed_closing_seal_art.jpg", "gflow_ed_red_seal.jpg", "motif_swiss_agents.jpg")
-
     # ---- Editorial P01 ----
-    kpis = [
-        ("01", "协作场次", f"{data['sessions']:,}", f"日均 {data['sessions_per_day']:.1f} 次深度往返 · {data['agent_count']} 端协同", "#D94A27", "crown"),
-        ("02", "问答往返", f"{data['messages']:,}", f"场均 {data['messages_per_session']:.1f} 轮思想对话", "#161614", "layers"),
-        ("03", "自动执行", f"{data['tool_calls']:,}", f"杠杆 {data['tool_per_msg']}× · 约省 {data['saved_work_days']} 个工作日" if data["tool_calls"] > 0 else "纯思辨高密对话流", "#224E9C", "terminal"),
-        ("04", "在场天数", f"{data['active_days']:,}<span class='unit'>天</span>", f"出勤 {data['attendance_pct']}% · 连续 {data['streak_n']} 天不间断", "#226E4C", "flame"),
-    ]
     kpi_html = "".join(
-        f'<div class="ed-kpi" style="--accent:{col};height:262px;display:flex;flex-direction:column;justify-content:space-between">'
-        f'<div class="ed-kpi-bgnum">{num}</div>'
-        f'<div style="display:flex;justify-content:space-between;align-items:center">'
-        f'<span style="font-size:25px;font-weight:900;color:#58534A">{num} · {lbl}</span>'
-        f'<span style="display:inline-flex;padding:9px;background:rgba(22,22,20,0.06)">{_svg_icon(ico, 26, col)}</span></div>'
-        f'<div class="tnum" style="font-size:94px;font-weight:900;line-height:1.02;color:{col if num not in ("01","02") else "#161614"}">{val}</div>'
-        f'<div style="font-size:22px;font-weight:800;color:#58534A">{sub}</div>'
-        '</div>'
-        for num, lbl, val, sub, col, ico in kpis
-    )
-    tag_cols = [("#F6E2DB", "#D94A27"), ("#E0EAF8", "#224E9C"), ("#DEEFE7", "#226E4C"), ("#F4ECDA", "#9E6D1F"), ("#ECE8E0", "#161614"), ("#F6E2DB", "#D94A27")]
-    tags_html = "".join(
-        f'<span style="background:{bg};color:{fg};border:2px solid {fg};padding:11px 20px;font-size:24px;font-weight:900">{_esc(t)}</span>'
-        for t, (bg, fg) in zip(data["tags"], tag_cols)
-    )
-    story_lead = (
-        f"从 {data['first_mmdd']} 启程至 {data['last_mmdd']}，你与 {data['agent_count']} 位本地智能体并肩 {data['active_days']} 天"
-        + (f"——替你多干了 ≈ {data['saved_work_days']} 个工作日。" if data["saved_work_days"] > 0 else "，写下全年思考轨迹。")
+        f'<div class="ed-kpi"><div><b>0{i}</b>{label}</div>'
+        f'<strong>{_metric(value, loc)}</strong><span>{note}</span></div>'
+        for i, (label, value, note) in enumerate(_cover_metrics(data), 1)
     )
     p1 = (
         f'<div class="card ed" id="ed-01" style="background-image:url(\'{bg_paper}\')">'
         + GRAIN_SVG + _ed_masthead(data, 1, "卷首概览")
-        + f'<div class="ed-hero" style="height:546px;background-image:url(\'{hero1}\')">'
-        '<div class="ed-hero-scrim"></div><div class="ed-watermark">01</div>'
-        '<div class="ed-hero-inner" style="display:flex;flex-direction:column;height:calc(100% - 76px);justify-content:center;gap:14px">'
-        '<div style="display:flex;gap:12px;align-items:center">'
-        f'<span style="background:#D94A27;color:#F6F1E8;padding:9px 20px;font-size:22px;font-weight:900">{data["year"]} 年度卷宗 · 序</span>'
-        f'<span style="border:2px solid #B68434;color:#E5B769;background:rgba(24,24,22,0.84);padding:8px 18px;font-size:22px;font-weight:800">LV.{data["rpg_level"]} · {data["rank_code"]}</span>'
-        '</div>'
-        '<div style="font-size:28px;font-weight:800;color:#D4CEC2">这一年，流经你指尖的思考尺度 · 全年累计处理 Token</div>'
-        f'<div class="tnum" style="font-size:178px;font-weight:900;line-height:0.98;letter-spacing:-4px;margin:4px 0">{_esc(_fmt(data["tokens"], loc))}</div>'
-        f'<div class="tnum" style="font-size:25px;font-weight:800;color:#F0A084">精确 {data["tokens"]:,} Token · 缓存命中 {data["cache_pct"]}% · {_esc(data["loyalty_tag"])}</div>'
-        '</div>'
-        '<div style="position:absolute;left:0;right:0;bottom:0;height:76px;background:rgba(14,14,12,0.92);border-top:3px solid #D94A27;padding:0 28px;display:flex;justify-content:space-between;align-items:center;z-index:3">'
-        f'<span style="font-size:26px;font-weight:900;color:#F6F1E8">{_esc(data["analogy_line"])}</span>'
-        f'<span class="tnum" style="font-size:23px;font-weight:900;color:#E5B769">{_esc(data["first_mmdd"])} → {_esc(data["last_mmdd"])}</span>'
-        '</div></div>'
-        f'<div class="ed-sticker" style="top:116px;right:48px;background:#F6F1E8;color:#D94A27;transform:rotate(3deg)">★ 出勤率 {data["attendance_pct"]}%</div>'
-        f'<div class="ed-panel" style="padding:20px 24px;border-left:8px solid #161614;font-family:var(--font-serif);font-size:26px;font-weight:900;line-height:1.42;color:#161614">{_esc(story_lead)}</div>'
-        + f'<div class="ed-kpi-grid">{kpi_html}</div>'
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">'
-        '<div class="ed-panel" style="padding:20px 22px;display:flex;justify-content:space-between;align-items:center">'
-        '<div><div style="font-size:22px;font-weight:900;color:#58534A">缓存省算力估算</div>'
-        f'<div style="font-size:20px;font-weight:700;color:#6E685E;margin-top:4px">命中 {data["cache_pct"]}% · 打 {data["cache_pay_fold"]} 折</div></div>'
-        f'<div class="tnum" style="font-size:44px;font-weight:900;color:#D94A27">≈{_esc(data["est_saved_str"])}</div></div>'
-        '<div class="ed-panel" style="padding:20px 22px;display:flex;justify-content:space-between;align-items:center">'
-        f'<div><div style="font-size:22px;font-weight:900;color:#58534A">{_esc(data["chrono_title"])}</div>'
-        f'<div style="font-size:20px;font-weight:700;color:#6E685E;margin-top:4px">黄金窗 {_esc(data["golden_window"])}</div></div>'
-        f'<div class="tnum" style="font-size:44px;font-weight:900;color:#224E9C">{data["peak_hour"]:02d}:00</div></div>'
-        '</div>'
-        + f'<div>{_svg_bauhaus_ribbon()}</div>'
-        + '<div class="ed-panel strong" style="padding:22px 26px;flex:1;display:flex;justify-content:space-between;align-items:center;gap:20px">'
-        '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px">'
-        f'<div style="font-size:30px;font-weight:900;color:#D94A27">年度人格签 · {_esc(data["personality"])} <span style="color:#58534A;font-size:22px;font-weight:800">（{_esc(data["rank_title"])}）</span></div>'
-        f'<div style="display:flex;flex-wrap:wrap;gap:12px">{tags_html}</div>'
-        f'<div class="tnum" style="font-family:var(--font-mono);font-size:20px;font-weight:800;color:#6E685E">EDITION {data["year"]} · {data["agent_count"]} AGENTS · 0B CLOUD UPLOAD</div>'
-        '</div>'
-        f'<img class="print-cutout" src="{motif1}" style="width:196px;height:196px;object-fit:contain;flex-shrink:0"/>'
-        '</div>'
-        '<div class="ed-footer"><span>本机孤本印制 · 零字节离境</span><span style="color:#161614">下一页 → 02 灵魂搭档与兵器谱</span></div>'
-        '</div>'
+        + '<div class="ed-cover">'
+        + card_art.print_plate()
+        + f'<div class="ed-edition">AGENT WRAPPED　/　{data["year"]}</div>'
+        '<h1>年度协作志</h1>'
+        '<div class="ed-caption">全年累计处理 Token</div>'
+        + _hero_value(data, 570)
+        + f'<div class="ed-total">{data["tokens"]:,} Token</div>'
+        f'<div class="ed-period">{data["first_mmdd"]}　—　{data["last_mmdd"]}</div></div>'
+        f'<div class="ed-lead">{_esc(data["analogy_line"])}</div>'
+        f'<div class="ed-kpi-grid">{kpi_html}</div>'
+        '<div class="ed-notes">'
+        f'<div>缓存命中 {data["cache_pct"]}%<strong>约省 {_esc(data["est_saved_str"])}</strong></div>'
+        f'<div>专注高峰<strong>{_esc(data["golden_window"])}</strong></div></div>'
+        '<div class="ed-colophon"><div><small>年度人物　/　PROFILE</small>'
+        f'<h2>{_esc(data["personality"])}</h2>'
+        f'<p>主要搭档　{_esc(data["top_agent"])}　·　会话占比 {data["top_agent_pct"]}%</p></div>'
+        f'<div class="ed-grade"><strong>{_esc(data["rank_code"])}</strong>LV. {data["rpg_level"]}</div></div>'
+        '<div class="ed-footer"><span>本地印制　/　零上传</span><span>下一页　02　协作图谱 →</span></div></div>'
     )
 
     # ---- Editorial P02 ----
@@ -1400,17 +1316,17 @@ def _build_ed_pages(data: dict[str, Any]) -> list[str]:
     bar_cols = ["#D94A27", "#161614", "#224E9C", "#226E4C", "#B68434", "#7C3AED"]
     agent_rows = "".join(
         '<div style="display:grid;grid-template-columns:42px 294px 1fr 152px;align-items:center;gap:14px;padding:11px 0;border-bottom:1px solid #D8D1C4">'
-        f'<div class="tnum" style="width:40px;height:40px;background:{bar_cols[i % 6]};color:#F6F1E8;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900">{i + 1}</div>'
-        f'<div><div style="font-size:27px;font-weight:900;line-height:1.12">{_esc(item["agent"])}</div><div class="tnum" style="font-size:20px;font-weight:700;color:#58534A;margin-top:3px;white-space:nowrap">{item["sessions"]:,}次 ({int(round(100 * item["sessions"] / tot_s))}%) · {_esc(_fmt(item["tools"], loc))}工具</div></div>'
-        f'<div class="ed-halftone" style="height:22px;border:1px solid #C8C2B6;overflow:hidden"><div style="height:100%;width:{max(4, round(100 * item["sessions"] / max_s, 1))}%;background:{bar_cols[i % 6]}"></div></div>'
-        f'<div class="tnum" style="text-align:right;font-size:28px;font-weight:900;color:{bar_cols[i % 6]}">{_esc(_fmt(item["tokens"], loc))}</div>'
+        f'<div class="tnum" style="width:40px;height:40px;background:{bar_cols[i % 6]};color:#F6F1E8;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600">{i + 1}</div>'
+        f'<div><div style="font-size:27px;font-weight:700;line-height:1.12">{_esc(item["agent"])}</div><div class="tnum" style="font-size:20px;font-weight:700;color:#58534A;margin-top:3px;white-space:nowrap">{item["sessions"]:,}次 ({int(round(100 * item["sessions"] / tot_s))}%) · {_esc(_fmt(item["tools"], loc))}工具</div></div>'
+        f'<div class="ed-halftone" style="height:22px;border:1px solid #C8C2B6;overflow:hidden"><div style="height:100%;width:{round(100 * item["sessions"] / max_s, 1)}%;background:{bar_cols[i % 6]}"></div></div>'
+        f'<div class="tnum" style="text-align:right;font-size:28px;font-weight:700;color:{bar_cols[i % 6]}">{_esc(_fmt(item["tokens"], loc))}</div>'
         '</div>'
         for i, item in enumerate(agents[:6])
     )
     mod_cards = "".join(
         f'<div style="background:{"#F8E5DE" if i==0 else "#FAF7F1"};border:1.5px solid {"#D94A27" if i==0 else "#161614"};padding:13px 16px;display:flex;justify-content:space-between;align-items:center">'
-        f'<span style="font-family:var(--font-mono);font-size:22px;font-weight:900;color:{"#D94A27" if i==0 else "#161614"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(mod)}</span>'
-        f'<span class="tnum" style="font-size:20px;font-weight:900;color:{"#D94A27" if i==0 else "#7A746A"};flex-shrink:0;margin-left:8px">#0{i + 1}</span></div>'
+        f'<span style="font-family:var(--font-mono);font-size:22px;font-weight:600;color:{"#D94A27" if i==0 else "#161614"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(mod)}</span>'
+        f'<span class="tnum" style="flex-shrink:0;font-size:20px;font-weight:600;color:{"#D94A27" if i==0 else "#7A746A"};flex-shrink:0;margin-left:8px">#0{i + 1}</span></div>'
         for i, mod in enumerate(data["top_models"][:4])
     )
     ctopics = data["clean_topics"]
@@ -1419,25 +1335,25 @@ def _build_ed_pages(data: dict[str, Any]) -> list[str]:
     tp_cols = ["#224E9C", "#D94A27", "#226E4C", "#9A9285"]
     topic_rows = "".join(
         f'<div style="display:grid;grid-template-columns:108px 1fr 72px;align-items:center;gap:12px">'
-        f'<span style="font-size:24px;font-weight:900;color:{"#7A746A" if is_o else "#161614"}">{_esc(tl)}</span>'
-        f'<div style="height:20px;background:#E2DCD0"><div style="height:100%;width:{max(6, round(100 * tc / max_tp, 1))}%;background:{"#A49D91" if is_o else tp_cols[i % 3]}"></div></div>'
-        f'<span class="tnum" style="text-align:right;font-size:23px;font-weight:900;color:{"#7A746A" if is_o else tp_cols[i % 3]}">{_fmt_pct(tc, tot_tp)}</span></div>'
+        f'<span style="font-size:24px;font-weight:600;color:{"#7A746A" if is_o else "#161614"}">{_esc(tl)}</span>'
+        f'<div style="height:20px;background:#E2DCD0"><div style="height:100%;width:{round(100 * tc / max_tp, 1)}%;background:{"#A49D91" if is_o else tp_cols[i % 3]}"></div></div>'
+        f'<span class="tnum" style="text-align:right;font-size:23px;font-weight:600;color:{"#7A746A" if is_o else tp_cols[i % 3]}">{_fmt_pct(tc, tot_tp)}</span></div>'
         for i, (tl, tc, is_o) in enumerate(ctopics)
     )
     tools = data["norm_tools"][:5]
     max_t = max((c for _, c in tools), default=1) or 1
     tool_rows = "".join(
         f'<div style="display:grid;grid-template-columns:256px 1fr 164px;align-items:center;gap:16px">'
-        f'<span style="font-family:var(--font-mono);font-size:27px;font-weight:900;color:#161614"><span style="color:{bar_cols[i % 5]};margin-right:10px">0{i + 1}</span>{_esc(tn)}</span>'
-        f'<div style="height:24px;background:#E2DCD0"><div style="height:100%;width:{max(5, round(100 * tc / max_t, 1))}%;background:{bar_cols[i % 5]}"></div></div>'
-        f'<span class="tnum" style="text-align:right;font-size:26px;font-weight:900;color:{bar_cols[i % 5]}">{tc:,} 次</span></div>'
+        f'<span class="tool-name" style="font-family:var(--font-mono);font-size:27px;font-weight:700;color:#161614"><span style="color:{bar_cols[i % 5]};margin-right:10px">0{i + 1}</span>{_esc(tn)}</span>'
+        f'<div style="height:24px;background:#E2DCD0"><div style="height:100%;width:{round(100 * tc / max_t, 1)}%;background:{bar_cols[i % 5]}"></div></div>'
+        f'<span class="tnum" style="text-align:right;font-size:26px;font-weight:700;color:{bar_cols[i % 5]}">{tc:,} 次</span></div>'
         for i, (tn, tc) in enumerate(tools)
     )
     contrast_html = (
-        f'<div style="margin-top:14px;padding:12px 16px;background:rgba(217,74,39,0.22);border-left:4px solid #E5B769;font-size:22px;font-weight:800;color:#F6F1E8">'
+        f'<div style="margin-top:14px;padding:12px 16px;background:rgba(217,74,39,0.22);border-left:4px solid #E5B769;font-size:22px;font-weight:600;color:#F6F1E8">'
         f'重装核武：<span style="color:#E5B769">{_esc(data["heavy_agent"])}</span> 场均 {_esc(data["heavy_tok_per_sess"])}（{data["heavy_ratio"]}× 密度）</div>'
         if data["has_heavy_contrast"]
-        else f'<div style="margin-top:14px;padding:12px 16px;background:rgba(217,74,39,0.22);border-left:4px solid #E5B769;font-size:22px;font-weight:800;color:#F6F1E8">'
+        else f'<div style="margin-top:14px;padding:12px 16px;background:rgba(217,74,39,0.22);border-left:4px solid #E5B769;font-size:22px;font-weight:600;color:#F6F1E8">'
              f'最深一战：单次 {data["max_messages_session"]:,} 轮 · {_esc(_fmt(data["max_tokens_session"], loc))}</div>'
     )
     top_tok_s = _fmt(agents[0]["tokens"], loc) if agents else "0"
@@ -1447,35 +1363,35 @@ def _build_ed_pages(data: dict[str, Any]) -> list[str]:
         + f'<div class="ed-hero" style="height:286px;background-image:url(\'{hero2}\');background-position:right center;padding:20px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;border-left:10px solid #D94A27">'
         '<div class="ed-hero-scrim"></div><div class="ed-watermark" style="font-size:180px">02</div>'
         '<div style="flex:1;position:relative;z-index:2">'
-        f'<div style="font-size:22px;font-weight:800;color:#E5B769;margin-bottom:4px">核心协作者 · {_esc(data["loyalty_tag"])}</div>'
+        f'<div style="font-size:22px;font-weight:600;color:#E5B769;margin-bottom:4px">核心协作者 · {_esc(data["loyalty_tag"])}</div>'
         f'<div style="font-size:62px;font-weight:900;line-height:1.05">{_esc(data["top_agent"])}</div>'
-        f'<div class="tnum" style="font-size:24px;font-weight:800;color:#F0A084;margin-top:8px">日常主驾 {data["top_agent_pct"]}% · {agents[0]["sessions"] if agents else 0:,} 会话 · {_esc(top_tok_s)}</div>'
+        f'<div class="tnum" style="font-size:24px;font-weight:600;color:#F0A084;margin-top:8px">日常主驾 {data["top_agent_pct"]}% · {agents[0]["sessions"] if agents else 0:,} 会话 · {_esc(top_tok_s)}</div>'
         + contrast_html
         + '</div>'
-        f'<div style="width:296px;height:246px;flex-shrink:0;position:relative;z-index:2">{_svg_orbital_constellation_dark(agents, loc)}</div>'
+        f'<div style="width:296px;height:246px;flex-shrink:0;position:relative;z-index:2">{_session_ring(agents, ["#EA532B", "#F4EBDA", "#648DD0", "#4FA07C", "#D9AA5A", "#AB92DE"], dark=True)}</div>'
         '</div>'
         '<div class="ed-panel" style="padding:16px 22px">'
         '<div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2.5px solid #161614;padding-bottom:8px;margin-bottom:4px">'
-        '<span style="font-size:29px;font-weight:900">全平台协作谱系（Top 6）</span><span style="font-size:21px;font-weight:800;color:#58534A">会话占比 / Token</span></div>'
+        '<span style="font-size:29px;font-weight:700">全平台协作谱系（Top 6）</span><span style="font-size:21px;font-weight:600;color:#58534A">会话占比 / Token</span></div>'
         + agent_rows
         + '</div>'
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">'
+        '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">'
         '<div class="ed-panel" style="padding:18px 20px;display:flex;flex-direction:column;gap:14px">'
-        '<div style="font-size:27px;font-weight:900">常驻模型底座（Top 4）</div>'
+        '<div style="font-size:27px;font-weight:700">常驻模型底座（Top 4）</div>'
         f'<div style="display:flex;flex-direction:column;gap:12px">{mod_cards}</div></div>'
         '<div class="ed-panel" style="padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:14px">'
-        f'<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:27px;font-weight:900">协作场景 DNA</span><span style="font-size:20px;font-weight:900;color:#224E9C">{_esc(data["lead_domain_str"])}</span></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:27px;font-weight:700">协作场景 DNA</span><span style="font-size:20px;font-weight:600;color:#224E9C">{_esc(data["lead_domain_str"])}</span></div>'
         f'<div style="display:flex;flex-direction:column;gap:16px">{topic_rows}</div>'
-        f'<div style="padding-top:12px;border-top:1.5px dashed #C8C2B6;display:flex;justify-content:space-between;font-size:21px;font-weight:900;color:#58534A">'
+        f'<div style="padding-top:12px;border-top:1.5px dashed #C8C2B6;display:flex;justify-content:space-between;font-size:21px;font-weight:600;color:#58534A">'
         f'<span>最深单次</span><span class="tnum" style="color:#D94A27">{data["max_messages_session"]:,} 轮 · {_esc(_fmt(data["max_tokens_session"], loc))}</span></div>'
         '</div></div>'
         '<div class="ed-panel strong" style="padding:20px 24px;flex:1;display:flex;flex-direction:column;justify-content:space-between">'
         '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #161614;padding-bottom:10px">'
-        f'<span style="font-size:29px;font-weight:900">高频兵器志（Top 5）</span><span style="background:#DEEFE7;color:#226E4C;padding:6px 16px;font-size:21px;font-weight:900">命令行占 {data["shell_share_pct"]}%</span></div>'
+        f'<span style="font-size:29px;font-weight:700">高频兵器志（Top 5）</span><span style="background:#DEEFE7;color:#226E4C;padding:6px 16px;font-size:21px;font-weight:600">命令行占 {data["shell_share_pct"]}%</span></div>'
         f'<div style="display:flex;flex-direction:column;justify-content:space-evenly;flex:1;margin:8px 0">{tool_rows}</div>'
         '<div style="padding-top:12px;border-top:2px solid #161614;display:flex;justify-content:space-between;align-items:baseline">'
-        f'<span style="font-size:23px;font-weight:900;color:#161614">累计执行 {_esc(_fmt(data["tool_calls"], loc))} 次（{data["tool_calls"]:,}）</span>'
-        f'<span class="tnum" style="font-size:23px;font-weight:900;color:#D94A27">场均 {data["tools_per_session"]:.1f} 次 · {data["tool_per_msg"]}× 杠杆</span></div>'
+        f'<span style="font-size:23px;font-weight:600;color:#161614">累计执行 {_esc(_fmt(data["tool_calls"], loc))} 次（{data["tool_calls"]:,}）</span>'
+        f'<span class="tnum" style="font-size:23px;font-weight:600;color:#D94A27">场均 {data["tools_per_session"]:.1f} 次 · {data["tool_per_msg"]}× 杠杆</span></div>'
         '</div>'
         '<div class="ed-footer"><span>本机孤本印制 · 零字节离境</span><span style="color:#161614">下一页 → 03 昼夜节律与高光时刻</span></div>'
         '</div>'
@@ -1490,9 +1406,9 @@ def _build_ed_pages(data: dict[str, Any]) -> list[str]:
     ]
     tok_rows = "".join(
         f'<div style="display:grid;grid-template-columns:270px 1fr 158px;align-items:center;gap:14px">'
-        f'<span style="font-size:25px;font-weight:900;white-space:nowrap"><i style="display:inline-block;width:14px;height:14px;background:{c};margin-right:10px"></i>{l} ({_fmt_pct(v, data["tok_sum"])})</span>'
+        f'<span style="font-size:25px;font-weight:700;white-space:nowrap"><i style="display:inline-block;width:14px;height:14px;background:{c};margin-right:10px"></i>{l} ({_fmt_pct(v, data["tok_sum"])})</span>'
         f'<div style="height:22px;background:#E2DCD0"><div style="height:100%;width:{max(3, round(100 * v / data["tok_sum"], 1))}%;background:{c}"></div></div>'
-        f'<span class="tnum" style="text-align:right;font-size:27px;font-weight:900;color:{c}">{_esc(_fmt(v, loc))}</span></div>'
+        f'<span class="tnum" style="text-align:right;font-size:27px;font-weight:700;color:{c}">{_esc(_fmt(v, loc))}</span></div>'
         for l, v, c in tok_parts
     )
     ed_heat_cols = ["#E2DCD0", "#F2BCA6", "#E88866", "#D94A27", "#922412"]
@@ -1511,33 +1427,33 @@ def _build_ed_pages(data: dict[str, Any]) -> list[str]:
         '<div class="ed-hero-scrim" style="background:linear-gradient(90deg, rgba(18,18,16,0.92) 0%, rgba(18,18,16,0.68) 54%, rgba(18,18,16,0.34) 100%)"></div>'
         '<div class="ed-watermark" style="font-size:180px">03</div>'
         '<div style="position:relative;z-index:2">'
-        f'<div style="font-size:22px;font-weight:800;color:#E5B769">{_esc(data["chrono_title"])} · {_esc(data["golden_window"])}</div>'
+        f'<div style="font-size:22px;font-weight:600;color:#E5B769">{_esc(data["chrono_title"])} · {_esc(data["golden_window"])}</div>'
         f'<div class="tnum" style="font-size:112px;font-weight:900;line-height:1.0;margin:6px 0">{data["peak_hour"]:02d}:00</div>'
-        f'<div style="font-size:23px;font-weight:800;color:#F0A084">专注峰值 · {data["peak_weekday_zh"]}最炽烈</div>'
+        f'<div style="font-size:23px;font-weight:600;color:#F0A084">专注峰值 · {data["peak_weekday_zh"]}最炽烈</div>'
         '</div>'
         '<div style="position:relative;z-index:2;background:rgba(16,16,14,0.88);border:1.5px solid rgba(229,183,105,0.52);padding:16px 20px;display:flex;flex-direction:column;gap:12px">'
-        '<div style="font-size:21px;font-weight:900;color:#E5B769">年度记忆锚点 · 那一天与那个凌晨</div>'
+        '<div style="font-size:21px;font-weight:600;color:#E5B769">年度记忆锚点 · 那一天与那个凌晨</div>'
         f'<div style="font-size:22.5px;font-weight:800;line-height:1.38"><span style="color:#F0A084">● 最炽烈一日：</span>{_esc(data["busiest_mmdd"])} 爆发 <b style="color:#E5B769">{data["max_daily"]} 次</b>（平日 {data["busiest_mult"]}×）</div>'
-        f'<div style="border-top:1px dashed rgba(246,241,232,0.22);padding-top:10px;font-size:22px;font-weight:800"><span style="color:#7DD3FC">● 最晚灯光：</span>{_esc(night_story)}</div>'
+        f'<div style="border-top:1px dashed rgba(246,241,232,0.22);padding-top:10px;font-size:22px;font-weight:600"><span style="color:#7DD3FC">● 最晚灯光：</span>{_esc(night_story)}</div>'
         '</div></div>'
         '<div class="ed-panel" style="padding:16px 22px">'
         '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">'
-        f'<span style="font-size:29px;font-weight:900">年度每日协作热力图</span><span style="font-size:22px;font-weight:900;color:#D94A27">{data["first_mmdd"]} → {data["last_mmdd"]} · {data["active_days"]} 天</span></div>'
+        f'<span style="font-size:29px;font-weight:700">每日协作热力图</span><span style="font-size:22px;font-weight:600;color:#D94A27">{data["first_mmdd"]} → {data["last_mmdd"]} · {data["active_days"]} 天</span></div>'
         + _render_heatmap_with_sidecar(data, ed_heat_cols, "#58534A", ed_sidecar, radius=3, card_bg="#F2ECE1", card_border="1.2px solid #D4CCC0", sub_col="#58534A")
         + '</div>'
         '<div class="ed-panel" style="padding:16px 22px;height:302px;display:flex;flex-direction:column">'
-        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><span style="font-size:29px;font-weight:900">12 个月活跃走势</span><span style="font-size:22px;font-weight:900;color:#D94A27">{peak_m}月冲刺 {mpeak}次（占 {data["peak_month_share_pct"]}%）</span></div>'
-        f'<div style="flex:1;min-height:0">{_svg_monthly_trend_wide(data["monthly"], "#D94A27", "#222220", "#224E9C", "#58534A", radius=3)}</div></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><span style="font-size:29px;font-weight:700">12 个月活跃走势</span><span style="font-size:22px;font-weight:600;color:#D94A27">{peak_m}月冲刺 {mpeak}次（占 {data["peak_month_share_pct"]}%）</span></div>'
+        f'<div style="flex:1;min-height:0">{_svg_monthly_trend_wide(data["monthly"], "#D94A27", "#222220", "#58534A", radius=3)}</div></div>'
         '<div style="display:grid;grid-template-columns:1.08fr 0.92fr;gap:16px;height:380px">'
         '<div class="ed-panel" style="padding:16px 20px;display:flex;flex-direction:column">'
-        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><span style="font-size:28px;font-weight:900">星期偏好</span><span style="font-size:21px;font-weight:900;color:#224E9C">{data["peak_weekday_zh"]} · 周末 {data["weekend_pct"]}%</span></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><span style="font-size:28px;font-weight:700">星期偏好</span><span style="font-size:21px;font-weight:600;color:#224E9C">{data["peak_weekday_zh"]} · 周末 {data["weekend_pct"]}%</span></div>'
         f'<div style="flex:1;min-height:0">{_svg_weekday_bars(data["weekdays"], "#224E9C", "#222220", "#58534A", radius=3)}</div></div>'
         '<div class="ed-panel" style="padding:14px 18px;display:flex;flex-direction:column;align-items:center;justify-content:space-between">'
-        '<div style="width:100%;font-size:28px;font-weight:900">24 小时玫瑰钟盘</div>'
+        '<div style="width:100%;font-size:28px;font-weight:700">24 小时玫瑰钟盘</div>'
         f'<div style="width:312px;height:312px">{_svg_polar_clock(data["hourly"], data["peak_hour"], "editorial")}</div></div>'
         '</div>'
         '<div class="ed-panel strong" style="padding:18px 24px;flex:1;display:flex;flex-direction:column;justify-content:space-between">'
-        f'<div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #161614;padding-bottom:9px"><span style="font-size:29px;font-weight:900">Token 构成与缓存节流</span><span style="font-size:24px;font-weight:900;color:#D94A27">打 {data["cache_pay_fold"]} 折 · 省 ≈ {_esc(data["est_saved_str"])}</span></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #161614;padding-bottom:9px"><span style="font-size:29px;font-weight:700">Token 构成与缓存节流</span><span style="font-size:24px;font-weight:600;color:#D94A27">打 {data["cache_pay_fold"]} 折 · 省 ≈ {_esc(data["est_saved_str"])}</span></div>'
         f'<div style="display:flex;flex-direction:column;justify-content:space-evenly;flex:1;margin:8px 0">{tok_rows}</div>'
         '<div style="font-size:20px;color:#6E685E;font-weight:700">* 按主流模型公开均价估算缓存节流，仅供个人年报参考</div>'
         '</div>'
@@ -1545,14 +1461,14 @@ def _build_ed_pages(data: dict[str, Any]) -> list[str]:
         '</div>'
     )
 
-    # ---- Editorial P04 (ZERO overlap, huge readable badges & epilogue!) ----
-    b_cols = ["#D94A27", "#224E9C", "#B68434", "#226E4C", "#D94A27", "#161614"]
+    # ---- Editorial P04 ----
+    b_cols = ["#C64424", "#203E71"] * 3
     badge_cards = "".join(
         f'<div style="background:#FAF7F1;border:1.5px solid #C8C2B6;border-left:7px solid {b_cols[i]};padding:15px 18px;display:flex;flex-direction:column;justify-content:center;gap:6px">'
         f'<div style="display:flex;align-items:center;justify-content:space-between">'
         f'<div style="display:flex;align-items:center;gap:10px"><span style="display:inline-flex;padding:6px;background:#EFE9DC">{_svg_icon(k, 24, b_cols[i])}</span>'
-        f'<span style="font-size:22px;font-weight:900;color:#58534A">{_esc(bt)}</span></div>'
-        f'<span class="tnum" style="font-family:var(--font-mono);font-size:18px;font-weight:800;color:#9A9285">0{i + 1}</span></div>'
+        f'<span style="font-size:22px;font-weight:600;color:#58534A">{_esc(bt)}</span></div>'
+        f'<span class="tnum" style="font-family:var(--font-mono);font-size:20px;font-weight:600;color:#9A9285">0{i + 1}</span></div>'
         f'<div class="tnum" style="font-size:34px;font-weight:900;color:{b_cols[i]};line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(bval)}</div>'
         f'<div style="font-size:20px;font-weight:700;color:#58534A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(bsub)}</div></div>'
         for i, (k, bt, bval, bsub) in enumerate(data["theme_badges"]["Editorial"])
@@ -1563,39 +1479,39 @@ def _build_ed_pages(data: dict[str, Any]) -> list[str]:
         + f'<div class="ed-hero" style="height:278px;background-image:url(\'{hero4}\');padding:22px 26px;display:flex;justify-content:space-between;align-items:center">'
         '<div class="ed-hero-scrim"></div><div class="ed-watermark" style="font-size:186px">04</div>'
         '<div style="position:relative;z-index:2;max-width:675px">'
-        f'<span style="background:#D94A27;color:#F6F1E8;padding:7px 18px;font-size:21px;font-weight:900">{data["year"]} 年度人物志 · LV.{data["rpg_level"]}</span>'
+        f'<span style="background:#D94A27;color:#F6F1E8;padding:7px 18px;font-size:21px;font-weight:600">{data["year"]} 年度人物志 · LV.{data["rpg_level"]}</span>'
         f'<div style="font-family:var(--font-serif);font-size:66px;font-weight:900;line-height:1.08;margin:12px 0 10px">{_esc(data["personality"])}</div>'
-        f'<div style="font-size:25px;font-weight:800;color:#E5B769">{_esc(data["analogy_line"])}</div>'
+        f'<div style="font-size:25px;font-weight:700;color:#E5B769">{_esc(data["analogy_line"])}</div>'
         '</div>'
         '<div style="position:relative;z-index:2;width:236px;background:rgba(16,16,14,0.92);border:2.5px solid #E5B769;padding:16px;text-align:center">'
-        '<div style="font-size:19px;font-weight:800;color:#E5B769">综合战力评级</div>'
+        '<div style="font-size:20px;font-weight:600;color:#E5B769">综合战力评级</div>'
         f'<div class="tnum" style="font-size:80px;font-weight:900;line-height:1.02;color:#D94A27;margin:6px 0">{_esc(data["rank_code"])}</div>'
-        f'<div style="font-size:21px;font-weight:900;color:#F6F1E8">{_esc(data["rank_title"])}</div>'
+        f'<div style="font-size:21px;font-weight:600;color:#F6F1E8">{_esc(data["rank_title"])}</div>'
         f'<div class="tnum" style="font-size:19px;font-weight:700;color:#C8C2B6;margin-top:4px">五维均分 {data["radar_avg"]}/100</div>'
         '</div></div>'
         '<div class="ed-panel" style="padding:18px 24px;height:434px;display:flex;flex-direction:column">'
-        f'<div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #161614;padding-bottom:8px;margin-bottom:12px"><span style="font-size:29px;font-weight:900">五维能力雷达与明细</span><span class="tnum" style="font-size:24px;font-weight:900;color:#D94A27">综合均分 {data["radar_avg"]} / 100</span></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #161614;padding-bottom:8px;margin-bottom:12px"><span style="font-size:29px;font-weight:700">五维能力雷达与明细</span><span class="tnum" style="font-size:24px;font-weight:600;color:#D94A27">综合均分 {data["radar_avg"]} / 100</span></div>'
         '<div style="display:grid;grid-template-columns:450px 1fr;gap:24px;align-items:center;flex:1;min-height:0">'
         f'<div style="height:344px">{_svg_radar(data["radar_axes"], "#D94A27", "#D94A27", "#B68434", "#9E9689", "#161614", "#224E9C")}</div>'
-        f'{_render_radar_axis_bars(data["radar_axes"], ["#D94A27", "#224E9C", "#226E4C", "#B68434", "#161614"], "#E2DCD0", "#161614", radius=2)}'
+        f'{_render_radar_axis_bars(data["radar_axes"], ["#D94A27"], "#E2DCD0", "#161614", radius=2)}'
         '</div></div>'
         # Natural-height 2x3 badges -> ZERO overlap with Epilogue!
         '<div class="ed-panel" style="padding:18px 22px;display:flex;flex-direction:column;gap:12px">'
-        '<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:29px;font-weight:900">年度六枚典藏徽章</span><span style="font-size:22px;font-weight:900;color:#226E4C">6/6 已镌刻</span></div>'
+        '<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:29px;font-weight:700">年度六枚典藏徽章</span><span style="font-size:22px;font-weight:600;color:#226E4C">6/6 已镌刻</span></div>'
         f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">{badge_cards}</div></div>'
         # Grand Annual Epilogue fills remaining ~390px cleanly!
         '<div class="ed-panel strong" style="padding:22px 26px;flex:1;display:flex;flex-direction:column;justify-content:space-between">'
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:20px;flex:1">'
         '<div style="flex:1">'
-        '<div style="font-size:22px;font-weight:900;color:#D94A27;letter-spacing:1.2px;margin-bottom:12px">ANNUAL EPILOGUE · 年度人物判词</div>'
-        f'<div style="font-family:var(--font-serif);font-size:30.5px;font-weight:900;line-height:1.58;color:#161614">{_esc(data["quotes"]["Editorial"])}</div>'
+        '<div style="font-size:22px;font-weight:600;color:#D94A27;letter-spacing:1.2px;margin-bottom:12px">ANNUAL EPILOGUE · 年度人物判词</div>'
+        f'<div style="text-wrap:balance;font-family:var(--font-serif);font-size:32px;font-weight:700;line-height:1.62;color:#161614">{_esc(data["quotes"]["Editorial"])}</div>'
         '</div>'
         f'<div style="display:flex;flex-direction:column;align-items:center;gap:8px;flex-shrink:0"><div style="transform:rotate(-7deg)">{_svg_wax_seal(data["rank_code"], data["year"], 156)}</div>'
         f'<img src="{closing}" style="width:124px;height:124px;object-fit:contain;mix-blend-mode:multiply;filter:brightness(1.04) contrast(1.28)"/></div>'
         '</div>'
         '<div style="border-top:2px solid #161614;padding-top:12px;display:flex;justify-content:space-between;align-items:center">'
-        '<span style="font-size:21px;font-weight:900;color:#226E4C">● 原始日志只读 · 0 字节上传 · 跳过密钥</span>'
-        f'<span class="tnum" style="font-family:var(--font-mono);font-size:20px;font-weight:800;color:#58534A">ARC-{data["year"]}-{data["sessions"]:05d}</span>'
+        '<span style="font-size:21px;font-weight:600;color:#226E4C">● 原始日志只读 · 0 字节上传 · 跳过密钥</span>'
+        f'<span class="tnum" style="font-family:var(--font-mono);font-size:20px;font-weight:600;color:#58534A">ARC-{data["year"]}-{data["sessions"]:05d}</span>'
         '</div></div>'
         '<div class="ed-footer"><span>本机孤本印制 · 零字节离境</span><span style="color:#161614">完 · 四联典藏全套</span></div>'
         '</div>'
@@ -1609,7 +1525,6 @@ def _build_ed_pages(data: dict[str, Any]) -> list[str]:
 def _build_rc_pages(data: dict[str, Any]) -> list[str]:
     loc = data["locale"]
     desk = _asset_uri("gflow_rc_desk_bg.jpg")
-    frieze = _asset_uri("scene_receipt_frieze.jpg")
     typewriter = _asset_uri("gflow_rc_typewriter_cut.jpg")
     toolkit = _asset_uri("gflow_rc_toolkit_stamp.jpg")
     clock_custom = _asset_uri("gflow_rc_clock_engraving.jpg")
@@ -1621,62 +1536,38 @@ def _build_rc_pages(data: dict[str, Any]) -> list[str]:
             + GRAIN_SVG
             + '<div class="rc-tape tl"></div><div class="rc-tape tr"></div>'
             + '<div class="rc-slip">'
-            + f'<img class="rc-frieze" src="{frieze}"/>'
+            + f'<div class="rc-frieze">✦　AW　/　{data["year"]}　·　Nº 0{page}　✦</div>'
             + body
             + f'<div class="rc-footer"><span>24H 算力便利店 · 第 0{page}/04 联（{_esc(label)}）</span><span style="color:#191917">本地结账 · 0B 上传</span></div>'
             + '</div></div>'
         )
 
-    # ---- Receipt P01 (Zero void, huge ledger & witty cashier note) ----
-    ledger = [
-        ("01 进店总单数", f"{data['sessions']:,}<span class='unit'>单</span>", f"日均光顾 {data['sessions_per_day']:.1f} 单 · {data['agent_count']} 平台", "#191917"),
-        ("02 柜台唠嗑条数", f"{data['messages']:,}<span class='unit'>条</span>", f"每单平均聊 {data['messages_per_session']:.1f} 轮", "#191917"),
-        ("03 后厨跑腿次数", f"{data['tool_calls']:,}<span class='unit'>次</span>", f"替您省 ≈ {data['saved_work_days']} 天搬砖" if data["saved_work_days"] > 0 else "纯思辨对谈", "#224C86"),
-        ("04 本年光顾天数", f"{data['active_days']:,}<span class='unit'>天</span>", f"出勤 {data['attendance_pct']}% · 连签 {data['streak_n']} 天", "#206C4A"),
-    ]
-    led_html = "".join(
-        f'<div style="padding:32px 18px;border-bottom:1.5px dashed #D0C9BC;border-right:{("1.5px dashed #D0C9BC" if i % 2 == 0 else "none")}">'
-        f'<div style="font-size:24px;font-weight:900;color:#646058">{lbl}</div>'
-        f'<div class="tnum" style="font-size:84px;font-weight:900;font-family:var(--font-mono);color:{col};line-height:1.05;margin:10px 0">{val}</div>'
-        f'<div style="font-size:22px;font-weight:800;color:#646058">{_esc(sub)}</div></div>'
-        for i, (lbl, val, sub, col) in enumerate(ledger)
-    )
-    rc_tags = "".join(
-        f'<span style="border:2px solid {c};color:{c};background:{bg};padding:10px 18px;font-size:23px;font-weight:900;border-radius:5px">{_esc(t)}</span>'
-        for t, (c, bg) in zip(data["tags"], [("#BA322A","#F7E8E6"),("#224C86","#E8EFF8"),("#206C4A","#E6F3EC"),("#191917","#F0ECE4"),("#BA322A","#F7E8E6"),("#224C86","#E8EFF8")])
+    # ---- Receipt P01 ----
+    ledger = "".join(
+        f'<section><i>0{i}</i><div><b>{label}</b><small>{note}</small></div>'
+        f'<div class="rc-dot-leader"></div><strong>{_metric(value, loc)}</strong></section>'
+        for i, (label, value, note) in enumerate(_cover_metrics(data), 1)
     )
     p1 = _wrap(
         1, "开票总览",
-        '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0">'
-        f'<img class="print-cutout" src="{typewriter}" style="width:110px;height:110px;object-fit:contain"/>'
-        '<div style="text-align:center">'
-        f'<div class="tnum" style="font-family:var(--font-mono);font-size:19px;font-weight:800;color:#646058">STORE #{data["agent_count"]:02d}-LOCAL · TERM {data["year"]}</div>'
-        '<div style="font-family:var(--font-serif);font-size:38px;font-weight:900;margin:4px 0">··· 算力便利店 · 年度总单 ···</div>'
-        f'<div style="font-size:22px;font-weight:800;color:#646058">VIP LV.{data["rpg_level"]} · {data["first_mmdd"]} → {data["last_mmdd"]}</div>'
-        '</div>'
-        f'<div style="width:108px;height:108px;border:3px solid #BA322A;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#BA322A;transform:rotate(-12deg);box-shadow:inset 0 0 0 3px #FCFAF5, inset 0 0 0 4.5px rgba(186,50,42,0.5);filter:url(#ink-rough)">'
-        f'<span style="font-size:14px;font-weight:900">战力评级</span><span style="font-size:34px;font-weight:900;font-family:var(--font-mono);line-height:1">{_esc(data["rank_code"])}</span><span style="font-size:13px;font-weight:800">本地核验</span></div>'
-        '</div>'
-        '<div style="background:#191917;color:#FCFAF5;padding:42px 24px 36px;text-align:center;position:relative;outline:1.5px dashed rgba(252,250,245,0.38);outline-offset:-10px">'
-        '<div style="font-size:25px;font-weight:800;color:#C8C1B4;letter-spacing:1.5px">全年累计消费 Token 总量</div>'
-        f'<div class="tnum" style="font-family:var(--font-mono);font-size:164px;font-weight:900;line-height:1.0;margin:10px 0 14px">{_esc(_fmt(data["tokens"], loc))}</div>'
-        f'<div class="tnum" style="font-size:24px;font-weight:800;color:#F69E90">精确账面：{data["tokens"]:,} Token | 缓存打 {data["cache_pay_fold"]} 折</div>'
-        '</div>'
-        f'<div style="background:#F2EDE4;border:1.5px solid #D0C9BC;padding:18px 20px;text-align:center;font-size:26px;font-weight:900">★ {_esc(data["analogy_line"])}</div>'
-        + _svg_guilloche_band()
-        + f'<div style="display:grid;grid-template-columns:1fr 1fr">{led_html}</div>'
-        + '<div style="background:#F7F3EA;border:1.5px dashed #B4ACA0;padding:20px 22px;display:flex;flex-direction:column;gap:14px;font-size:23px;font-weight:900">'
-        f'<div class="rc-dot-row"><span>🎟️ 会员缓存立减（打 {data["cache_pay_fold"]} 折）</span><span class="rc-dot-leader"></span><span style="color:#BA322A;font-family:var(--font-mono)">省 ≈ {_esc(data["est_saved_str"])}</span></div>'
-        f'<div class="rc-dot-row"><span>⭐ 年度头号主食平台</span><span class="rc-dot-leader"></span><span style="color:#224C86">{_esc(data["top_agent"])} ({data["top_agent_pct"]}%)</span></div>'
-        f'<div class="rc-dot-row"><span>⏰ 黄金爆单时间窗</span><span class="rc-dot-leader"></span><span style="color:#206C4A">{_esc(data["golden_window"])} · {data["peak_weekday_zh"]}</span></div>'
-        '</div>'
-        '<div class="rc-double"></div>'
-        '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px">'
-        f'<div style="font-size:28px;font-weight:900">顾客画像核发 · {_esc(data["personality"])} <span style="font-size:22px;color:#BA322A">（{_esc(data["loyalty_tag"])}）</span></div>'
-        f'<div style="display:flex;flex-wrap:wrap;gap:12px">{rc_tags}</div>'
-        f'<div style="font-size:21px;font-weight:800;color:#646058;padding-top:8px;border-top:1px dashed #D0C9BC">★ 柜台实测：缓存命中 {data["cache_pct"]}%，单次最深聊到 {data["max_messages_session"]:,} 轮！</div>'
-        '</div>'
-        + f'<img class="rc-frieze" src="{frieze}" style="height:26px"/>'
+        '<div class="rc-receipt-head">'
+        f'<img class="print-cutout" src="{typewriter}"/>'
+        '<div>算 力 便 利 店<h1>年度结算单</h1>'
+        f'{data["first_mmdd"]}　—　{data["last_mmdd"]}</div>'
+        f'<div class="rc-stamp">年度评级<strong>{_esc(data["rank_code"])}</strong>LV. {data["rpg_level"]}</div></div>'
+        '<div class="rc-total">'
+        + card_art.ticket_engraving()
+        + '全年累计 Token'
+        + _hero_value(data, 570)
+        + f'<div>{data["tokens"]:,} Token</div></div>'
+        f'<div class="rc-analogy">{_esc(data["analogy_line"])}</div>'
+        f'<div class="rc-ledger">{ledger}</div>'
+        f'<div class="rc-balance">缓存命中率　{data["cache_pct"]}%<b>约省 {_esc(data["est_saved_str"])}</b></div>'
+        '<div class="rc-coupon"><div>用户存根　/　CUSTOMER COPY'
+        f'<strong>{_esc(data["personality"])}</strong>'
+        f'主要搭档　{_esc(data["top_agent"])}</div>'
+        f'<aside>{_svg_barcode(data["tokens"] + data["sessions"], 350, 78)}'
+        f'AW-{data["year"]}-{data["sessions"]:06d}</aside></div>'
     )
 
     # ---- Receipt P02 ----
@@ -1689,11 +1580,11 @@ def _build_rc_pages(data: dict[str, Any]) -> list[str]:
         f'<span style="font-weight:900">0{i + 1} {_esc(item["agent"])}</span>'
         '<span class="rc-dot-leader"></span>'
         f'<span class="tnum" style="font-size:22px;color:#646058">{item["sessions"]:,}单({int(round(100 * item["sessions"] / tot_s))}%)</span>'
-        f'<span class="tnum" style="font-family:var(--font-mono);font-size:27px;font-weight:900;color:{"#BA322A" if i == 0 else "#191917"};min-width:120px;text-align:right">{_esc(_fmt(item["tokens"], loc))}</span>'
+        f'<span class="tnum" style="font-family:var(--font-mono);font-size:27px;font-weight:700;color:{"#BA322A" if i == 0 else "#191917"};min-width:120px;text-align:right">{_esc(_fmt(item["tokens"], loc))}</span>'
         '</div>'
         '<div style="display:flex;align-items:center;gap:14px;margin-top:6px">'
-        f'<div style="flex:1;height:14px;background:#EAE4D8"><div style="height:100%;width:{max(5, round(100 * item["sessions"] / max_s, 1))}%;background:{"#BA322A" if i == 0 else "#191917"}"></div></div>'
-        f'<span class="tnum" style="font-size:20px;font-weight:800;color:#224C86">{_esc(_fmt(item["tools"], loc))} 工具 · {_esc(_fmt(item["messages"], loc))} 消息</span>'
+        f'<div style="flex:1;height:14px;background:#EAE4D8"><div style="height:100%;width:{round(100 * item["sessions"] / max_s, 1)}%;background:{"#BA322A" if i == 0 else "#191917"}"></div></div>'
+        f'<span class="tnum" style="font-size:20px;font-weight:600;color:#244C70">{_esc(_fmt(item["tools"], loc))} 工具 · {_esc(_fmt(item["messages"], loc))} 消息</span>'
         '</div></div>'
         for i, item in enumerate(agents[:6])
     )
@@ -1707,53 +1598,53 @@ def _build_rc_pages(data: dict[str, Any]) -> list[str]:
     max_tp = max((c for _, c, _ in ctopics), default=1) or 1
     tp_rows = "".join(
         f'<div style="display:grid;grid-template-columns:104px 1fr 68px;align-items:center;gap:10px;margin-bottom:13px">'
-        f'<span style="font-size:23px;font-weight:900;color:{"#7A746A" if is_o else "#191917"}">{_esc(tl)}</span>'
-        f'<div style="height:16px;background:#EAE4D8"><div style="height:100%;width:{max(6, round(100 * tc / max_tp, 1))}%;background:{"#A49D91" if is_o else ("#224C86" if i==0 else "#191917")}"></div></div>'
-        f'<span class="tnum" style="text-align:right;font-size:22px;font-weight:900;color:{"#7A746A" if is_o else ("#224C86" if i==0 else "#5C5850")}">{_fmt_pct(tc, tot_tp)}</span></div>'
+        f'<span style="font-size:23px;font-weight:600;color:{"#7A746A" if is_o else "#191917"}">{_esc(tl)}</span>'
+        f'<div style="height:16px;background:#EAE4D8"><div style="height:100%;width:{round(100 * tc / max_tp, 1)}%;background:{"#A49D91" if is_o else ("#244C70" if i==0 else "#191917")}"></div></div>'
+        f'<span class="tnum" style="text-align:right;font-size:22px;font-weight:600;color:{"#7A746A" if is_o else ("#244C70" if i==0 else "#5C5850")}">{_fmt_pct(tc, tot_tp)}</span></div>'
         for i, (tl, tc, is_o) in enumerate(ctopics)
     )
     tools = data["norm_tools"][:5]
     max_t = max((c for _, c in tools), default=1) or 1
     t_rows = "".join(
         f'<div><div class="rc-dot-row" style="font-size:25px">'
-        f'<span style="font-family:var(--font-mono);font-weight:900">0{i + 1} {_esc(tn)}</span><span class="rc-dot-leader"></span>'
-        f'<span class="tnum" style="font-family:var(--font-mono);color:{"#BA322A" if i==0 else "#224C86"}">{tc:,} 次</span></div>'
-        f'<div style="height:17px;background:#EAE4D8;margin-top:6px"><div style="height:100%;width:{max(5, round(100 * tc / max_t, 1))}%;background:{"#BA322A" if i==0 else "#224C86"}"></div></div></div>'
+        f'<span class="tool-name" style="font-family:var(--font-mono);font-weight:900">0{i + 1} {_esc(tn)}</span><span class="rc-dot-leader"></span>'
+        f'<span class="tnum" style="font-family:var(--font-mono);color:{"#BA322A" if i==0 else "#244C70"}">{tc:,} 次</span></div>'
+        f'<div style="height:17px;background:#EAE4D8;margin-top:6px"><div style="height:100%;width:{round(100 * tc / max_t, 1)}%;background:{"#BA322A" if i==0 else "#244C70"}"></div></div></div>'
         for i, (tn, tc) in enumerate(tools)
     )
     rc_contrast = (
-        f'主食 <b>{_esc(data["top_agent"])}</b>({data["top_agent_pct"]}%) ｜ 硬菜 <b style="color:#BA322A">{_esc(data["heavy_agent"])}</b>（单单 {_esc(data["heavy_tok_per_sess"])}，{data["heavy_ratio"]}×！）'
+        f'主力 <b>{_esc(data["top_agent"])}</b>({data["top_agent_pct"]}%) ｜ 单次用量最高 <b style="color:#BA322A">{_esc(data["heavy_agent"])}</b>（场均 {_esc(data["heavy_tok_per_sess"])}，{data["heavy_ratio"]}×）'
         if data["has_heavy_contrast"]
-        else f'头号主食 <b>{_esc(data["top_agent"])}</b>({data["top_agent_pct"]}%) ｜ 最深 {data["max_messages_session"]:,} 轮'
+        else f'主力平台 <b>{_esc(data["top_agent"])}</b>({data["top_agent_pct"]}%) ｜ 最深 {data["max_messages_session"]:,} 轮'
     )
     p2 = _wrap(
         2, "平台消费小票",
         '<div style="display:flex;justify-content:space-between;align-items:center">'
-        '<div><div style="font-size:21px;font-weight:900;color:#BA322A">点单明细 · 第 02/04 联</div>'
-        '<div style="font-size:38px;font-weight:900;margin:3px 0">谁最常为您买单 · 算力小票</div>'
-        f'<div style="font-size:21px;font-weight:800;color:#5C5850">{rc_contrast}</div></div>'
+        '<div><div style="font-size:21px;font-weight:600;color:#BA322A">点单明细 · 02 / 04</div>'
+        '<div style="font-size:38px;font-weight:900;margin:3px 0">平台用量明细</div>'
+        f'<div style="font-size:21px;font-weight:600;color:#5C5850">{rc_contrast}</div></div>'
         f'<img class="print-cutout" src="{toolkit}" style="width:98px;height:98px;object-fit:contain"/></div>'
         '<div class="rc-double"></div>'
         f'<div>{rc_ag_rows}</div>'
-        + _svg_guilloche_band("#224C86", "#BA322A")
-        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:22px">'
+        + _svg_guilloche_band("#244C70", "#BA322A")
+        + '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px">'
         '<div style="border-right:1.5px dashed #C8C1B4;padding-right:18px;display:flex;flex-direction:column;justify-content:space-between;gap:12px">'
-        f'<div><div style="font-size:27px;font-weight:900;margin-bottom:12px">常用锅底（模型）</div>{mod_rows}</div>'
+        f'<div><div style="font-size:27px;font-weight:700;margin-bottom:12px">常用模型</div>{mod_rows}</div>'
         '<div style="background:#F4EFE5;border:1.5px dashed #B4ACA0;padding:12px 14px">'
-        '<div style="font-size:20px;font-weight:900;color:#BA322A;margin-bottom:4px">★ 霸王餐最深会话</div>'
-        f'<div class="tnum" style="font-family:var(--font-mono);font-size:22px;font-weight:900">{data["max_messages_session"]:,} 轮 · {_esc(_fmt(data["max_tokens_session"], loc))}</div>'
+        '<div style="font-size:20px;font-weight:600;color:#BA322A;margin-bottom:4px">★ 霸王餐最深会话</div>'
+        f'<div class="tnum" style="font-family:var(--font-mono);font-size:22px;font-weight:600">{data["max_messages_session"]:,} 轮 · {_esc(_fmt(data["max_tokens_session"], loc))}</div>'
         '</div></div>'
         '<div style="display:flex;flex-direction:column;justify-content:space-between;gap:12px">'
-        f'<div><div style="font-size:27px;font-weight:900;margin-bottom:12px">任务场景 DNA</div>{tp_rows}</div>'
-        f'<div style="font-size:21px;font-weight:900;color:#224C86;padding-top:10px;border-top:1px dashed #C8C1B4">核心战场：{_esc(data["lead_domain_str"])}</div>'
+        f'<div><div style="font-size:27px;font-weight:700;margin-bottom:12px">任务场景 DNA</div>{tp_rows}</div>'
+        f'<div style="font-size:21px;font-weight:600;color:#244C70;padding-top:10px;border-top:1px dashed #C8C1B4">核心战场：{_esc(data["lead_domain_str"])}</div>'
         '</div></div>'
         '<div class="rc-dashed"></div>'
         '<div style="flex:1;display:flex;flex-direction:column;justify-content:space-between">'
-        f'<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:28px;font-weight:900">后厨最忙工具（Top 5）</span><span style="font-size:22px;font-weight:900;color:#224C86">命令行占 {data["shell_share_pct"]}%</span></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:28px;font-weight:700">常用工具（Top 5）</span><span style="font-size:22px;font-weight:600;color:#244C70">命令行占 {data["shell_share_pct"]}%</span></div>'
         f'<div style="display:flex;flex-direction:column;justify-content:space-evenly;flex:1;margin:8px 0">{t_rows}</div>'
         '<div style="border-top:2px solid #191917;padding-top:11px;display:flex;flex-direction:column;gap:5px">'
-        f'<div class="rc-dot-row" style="font-size:24px"><span>后厨跑腿小计</span><span class="rc-dot-leader"></span><span class="tnum" style="font-family:var(--font-mono);color:#BA322A">{data["tool_calls"]:,} 次</span></div>'
-        f'<div style="font-size:20px;font-weight:800;color:#646058">每单平均触发 {data["tools_per_session"]:.1f} 次工具 · 自动化杠杆 {data["tool_per_msg"]}×</div>'
+        f'<div class="rc-dot-row" style="font-size:24px"><span>调用小计</span><span class="rc-dot-leader"></span><span class="tnum" style="font-family:var(--font-mono);color:#BA322A">{data["tool_calls"]:,} 次</span></div>'
+        f'<div style="font-size:20px;font-weight:600;color:#646058">每单平均触发 {data["tools_per_session"]:.1f} 次工具 · 自动化杠杆 {data["tool_per_msg"]}×</div>'
         '</div></div>'
     )
 
@@ -1761,8 +1652,8 @@ def _build_rc_pages(data: dict[str, Any]) -> list[str]:
     rc_heat = ["#EAE4D8", "#C2BBB0", "#7A7670", "#302E2C", "#BA322A"]
     rc_sidecar = [
         ("全勤连签", f"{data['streak_n']}天", f"出勤率 {data['attendance_pct']}%", "#BA322A"),
-        ("单日爆单", f"{data['max_daily']}单", f"{data['busiest_mmdd']} ({data['busiest_mult']}×)", "#224C86"),
-        ("周末光顾", f"{data['weekend_pct']}%", f"{data['peak_weekday_zh']}最忙", "#206C4A"),
+        ("单日爆单", f"{data['max_daily']}单", f"{data['busiest_mmdd']} ({data['busiest_mult']}×)", "#244C70"),
+        ("周末光顾", f"{data['weekend_pct']}%", f"{data['peak_weekday_zh']}最忙", "#354B56"),
     ]
     peak_m = data["peak_month"] or 1
     mpeak = data["peak_month_cnt"]
@@ -1775,31 +1666,31 @@ def _build_rc_pages(data: dict[str, Any]) -> list[str]:
     p3 = _wrap(
         3, "爆单与省钱账单",
         '<div style="display:flex;justify-content:space-between;align-items:center">'
-        '<div style="flex:1;padding-right:12px"><div style="font-size:21px;font-weight:900;color:#224C86">爆单预警 · 第 03/04 联（' + _esc(data["chrono_title"]) + '）</div>'
+        '<div style="flex:1;padding-right:12px"><div style="font-size:21px;font-weight:600;color:#244C70">爆单预警 · 第 03/04 联（' + _esc(data["chrono_title"]) + '）</div>'
         f'<div style="font-size:38px;font-weight:900;margin:3px 0">高峰 {data["peak_hour"]:02d}:00 · {_esc(data["golden_window"])}</div>'
-        f'<div style="font-size:21px;font-weight:800;color:#BA322A;margin-top:3px">⚠️ {_esc(data["busiest_mmdd"])} 连下 {data["max_daily"]} 单（{data["busiest_mult"]}×） · {_esc(night_warn)}</div></div>'
+        f'<div style="font-size:21px;font-weight:600;color:#BA322A;margin-top:3px">⚠️ {_esc(data["busiest_mmdd"])} 连下 {data["max_daily"]} 单（{data["busiest_mult"]}×） · {_esc(night_warn)}</div></div>'
         f'{rc_clock_html}</div>'
         '<div class="rc-double"></div>'
         '<div><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">'
-        f'<span style="font-size:27px;font-weight:900">每日热敏打卡矩阵</span><span style="font-size:21px;font-weight:900;color:#BA322A">活跃 {data["active_days"]} 天 · 日均 {data["sessions_per_day"]:.1f} 单</span></div>'
+        f'<span style="font-size:27px;font-weight:700">每日热敏打卡矩阵</span><span style="font-size:21px;font-weight:600;color:#BA322A">活跃 {data["active_days"]} 天 · 日均 {data["sessions_per_day"]:.1f} 单</span></div>'
         + _render_heatmap_with_sidecar(data, rc_heat, "#5C5850", rc_sidecar, radius=2, card_bg="#F4EFE5", card_border="1.2px dashed #C0B8AA", sub_col="#646058")
         + '</div>'
         '<div class="rc-dashed"></div>'
         '<div style="height:282px;display:flex;flex-direction:column">'
-        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><span style="font-size:27px;font-weight:900">12 个月下单走势</span><span style="font-size:21px;font-weight:900;color:#BA322A">{peak_m}月爆单 {mpeak}单（占 {data["peak_month_share_pct"]}%）</span></div>'
-        f'<div style="flex:1;min-height:0">{_svg_monthly_trend_wide(data["monthly"], "#BA322A", "#191917", "#224C86", "#5C5850", radius=2)}</div></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><span style="font-size:27px;font-weight:700">12 个月下单走势</span><span style="font-size:21px;font-weight:600;color:#BA322A">{peak_m}月爆单 {mpeak}单（占 {data["peak_month_share_pct"]}%）</span></div>'
+        f'<div style="flex:1;min-height:0">{_svg_monthly_trend_wide(data["monthly"], "#BA322A", "#191917", "#5C5850", radius=2)}</div></div>'
         '<div class="rc-dashed"></div>'
         '<div style="display:grid;grid-template-columns:1.08fr 0.92fr;gap:18px;height:368px">'
         '<div style="display:flex;flex-direction:column">'
-        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><span style="font-size:27px;font-weight:900">星期偏好</span><span style="font-size:21px;font-weight:900;color:#224C86">{data["peak_weekday_zh"]}最旺</span></div>'
-        f'<div style="flex:1;min-height:0">{_svg_weekday_bars(data["weekdays"], "#224C86", "#191917", "#5C5850", radius=2)}</div></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><span style="font-size:27px;font-weight:700">星期偏好</span><span style="font-size:21px;font-weight:600;color:#244C70">{data["peak_weekday_zh"]}最旺</span></div>'
+        f'<div style="flex:1;min-height:0">{_svg_weekday_bars(data["weekdays"], "#244C70", "#191917", "#5C5850", radius=2)}</div></div>'
         '<div style="border-left:1.5px dashed #C8C1B4;padding-left:16px;display:flex;flex-direction:column;align-items:center;justify-content:space-between">'
-        '<div style="width:100%;font-size:27px;font-weight:900">24H 铜版星盘</div>'
+        '<div style="width:100%;font-size:27px;font-weight:700">24H 铜版星盘</div>'
         f'<div style="width:308px;height:308px">{_svg_polar_clock(data["hourly"], data["peak_hour"], "receipt")}</div></div>'
         '</div>'
         '<div class="rc-double"></div>'
         '<div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;position:relative">'
-        '<div style="font-size:28px;font-weight:900">Token 明细与会员缓存立减</div>'
+        '<div style="font-size:28px;font-weight:700">Token 明细与会员缓存立减</div>'
         '<div style="display:flex;flex-direction:column;justify-content:space-evenly;flex:1;margin:8px 0">'
         f'<div class="rc-dot-row" style="font-size:24px"><span>缓存命中 ({_fmt_pct(data["cached_tokens"], data["tok_sum"])})</span><span class="rc-dot-leader"></span><span class="tnum" style="font-family:var(--font-mono)">{_esc(_fmt(data["cached_tokens"], loc))}</span></div>'
         f'<div class="rc-dot-row" style="font-size:24px"><span>原始输入 ({_fmt_pct(data["input_tokens"], data["tok_sum"])})</span><span class="rc-dot-leader"></span><span class="tnum" style="font-family:var(--font-mono)">{_esc(_fmt(data["input_tokens"], loc))}</span></div>'
@@ -1808,18 +1699,18 @@ def _build_rc_pages(data: dict[str, Any]) -> list[str]:
         f'<div class="rc-dot-row" style="font-size:25px;color:#BA322A"><span>会员缓存立减（打 {data["cache_pay_fold"]} 折）</span><span class="rc-dot-leader"></span><span class="tnum" style="font-family:var(--font-mono)">-{_esc(data["est_saved_str"])}</span></div>'
         '</div>'
         '<div style="border-top:2.5px solid #191917;padding-top:10px;display:flex;justify-content:space-between;align-items:baseline">'
-        f'<span style="font-size:28px;font-weight:900">年度总计 Token</span><span class="tnum" style="font-family:var(--font-mono);font-size:52px;font-weight:900">{_esc(_fmt(data["tokens"], loc))}</span></div>'
-        f'<div class="rc-stamp blue" style="right:4px;top:-4px;transform:rotate(5deg);padding:6px 14px"><div style="font-size:20px;font-weight:900">省算力 {data["cache_pay_fold"]} 折</div></div>'
+        f'<span style="font-size:28px;font-weight:700">年度总计 Token</span><span class="tnum" style="font-family:var(--font-mono);font-size:52px;font-weight:900">{_esc(_fmt(data["tokens"], loc))}</span></div>'
+        f'<div class="rc-stamp blue" style="right:4px;top:-4px;transform:rotate(5deg);padding:6px 14px"><div style="font-size:20px;font-weight:600">省算力 {data["cache_pay_fold"]} 折</div></div>'
         '</div>'
     )
 
     # ---- Receipt P04 ----
     rc_badges = "".join(
         f'<div style="background:#F8F4EB;border:1.2px dashed #C8C1B4;padding:13px 16px;display:flex;align-items:center;gap:12px">'
-        f'<span style="display:inline-flex;padding:8px;background:#EFE9DC;flex-shrink:0">{_svg_icon(k, 23, "#BA322A" if i in (0,2) else ("#224C86" if i in (1,4) else "#206C4A"))}</span>'
-        f'<div style="min-width:0"><div style="font-size:20px;font-weight:800;color:#646058">{_esc(bt)}</div>'
-        f'<div class="tnum" style="font-size:28px;font-weight:900;color:{"#BA322A" if i in (0,2) else ("#224C86" if i in (1,4) else "#206C4A")};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(bval)}</div>'
-        f'<div style="font-size:18.5px;font-weight:700;color:#646058;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(bsub)}</div></div></div>'
+        f'<span style="display:inline-flex;padding:8px;background:#EFE9DC;flex-shrink:0">{_svg_icon(k, 23, "#BA322A" if i in (0,2) else ("#244C70" if i in (1,4) else "#354B56"))}</span>'
+        f'<div style="min-width:0"><div style="font-size:20px;font-weight:600;color:#646058">{_esc(bt)}</div>'
+        f'<div class="tnum" style="font-size:31px;font-weight:700;color:{"#BA322A" if i in (0,2) else ("#244C70" if i in (1,4) else "#354B56")};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(bval)}</div>'
+        f'<div style="font-size:20px;font-weight:500;color:#646058;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(bsub)}</div></div></div>'
         for i, (k, bt, bval, bsub) in enumerate(data["theme_badges"]["Receipt"])
     )
     p4 = _wrap(
@@ -1827,29 +1718,29 @@ def _build_rc_pages(data: dict[str, Any]) -> list[str]:
         '<div style="display:flex;justify-content:space-between;align-items:center">'
         '<div style="display:flex;align-items:center;gap:14px">'
         f'<img class="print-cutout" src="{laurel}" style="width:104px;height:104px;object-fit:contain"/>'
-        f'<div><div style="font-size:21px;font-weight:800;color:#646058">{data["year"]} 年度会员封单 · LV.{data["rpg_level"]}</div>'
+        f'<div><div style="font-size:21px;font-weight:600;color:#646058">{data["year"]} 年度会员封单 · LV.{data["rpg_level"]}</div>'
         f'<div style="font-family:var(--font-serif);font-size:48px;font-weight:900;line-height:1.08;margin:4px 0">{_esc(data["personality"])}</div>'
-        f'<div style="font-size:21px;font-weight:800;color:#646058">{data["sessions"]:,} 单 · {data["active_days"]} 天 · 省 ≈ {_esc(data["est_saved_str"])}</div></div></div>'
+        f'<div style="font-size:21px;font-weight:600;color:#646058">{data["sessions"]:,} 单 · {data["active_days"]} 天 · 省 ≈ {_esc(data["est_saved_str"])}</div></div></div>'
         '<div style="background:#191917;color:#FCFAF5;padding:12px 24px;text-align:center">'
         '<div style="font-size:17px;color:#C8C1B4;font-weight:800">会员评级</div>'
         f'<div class="tnum" style="font-family:var(--font-mono);font-size:54px;font-weight:900;color:#F69E90;line-height:1.0">{_esc(data["rank_code"])}</div>'
-        f'<div class="tnum" style="font-size:18px;font-weight:800">均分 {data["radar_avg"]}</div></div>'
+        f'<div class="tnum" style="font-size:20px;font-weight:600">均分 {data["radar_avg"]}</div></div>'
         '</div>'
         '<div class="rc-double"></div>'
         '<div style="height:408px;display:flex;flex-direction:column">'
-        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><span style="font-size:28px;font-weight:900">五维消费战力评估</span><span class="tnum" style="font-family:var(--font-mono);font-size:21px;font-weight:900;color:#BA322A">AVG {data["radar_avg"]}/100</span></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px"><span style="font-size:28px;font-weight:700">五维消费战力评估</span><span class="tnum" style="font-family:var(--font-mono);font-size:21px;font-weight:600;color:#BA322A">AVG {data["radar_avg"]}/100</span></div>'
         '<div style="display:grid;grid-template-columns:442px 1fr;gap:22px;align-items:center;flex:1;min-height:0">'
-        f'<div style="height:348px">{_svg_radar(data["radar_axes"], "#BA322A", "#BA322A", "#224C86", "#A6A096", "#191917", "#224C86")}</div>'
-        f'{_render_radar_axis_bars(data["radar_axes"], ["#BA322A", "#224C86", "#206C4A", "#191917", "#BA322A"], "#EAE4D8", "#191917", radius=2)}'
+        f'<div style="height:348px">{_svg_radar(data["radar_axes"], "#BA322A", "#BA322A", "#244C70", "#A6A096", "#191917", "#244C70")}</div>'
+        f'{_render_radar_axis_bars(data["radar_axes"], ["#BA322A"], "#EAE4D8", "#191917", radius=2)}'
         '</div></div>'
         '<div class="rc-dashed"></div>'
         '<div style="display:flex;flex-direction:column;gap:10px">'
-        '<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:28px;font-weight:900">六枚会员核验徽章</span><span style="font-size:21px;font-weight:900;color:#206C4A">6/6 盖章通过</span></div>'
+        '<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:28px;font-weight:700">六枚会员核验徽章</span><span style="font-size:21px;font-weight:600;color:#354B56">6/6 盖章通过</span></div>'
         f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">{rc_badges}</div></div>'
         '<div style="background:#F6F1E6;border:1.5px dashed #B4ACA0;padding:20px 22px;flex:1;display:flex;justify-content:space-between;align-items:center;gap:18px">'
-        f'<div style="flex:1;font-size:27px;font-weight:900;line-height:1.5;color:#191917">{_esc(data["quotes"]["Receipt"])}</div>'
+        f'<div style="text-wrap:balance;flex:1;font-size:27px;font-weight:700;line-height:1.5;color:#191917">{_esc(data["quotes"]["Receipt"])}</div>'
         '<div style="display:flex;flex-direction:column;align-items:center;gap:8px;flex-shrink:0">'
-        '<div class="rc-stamp" style="position:static;transform:rotate(4deg);padding:7px 14px"><div style="font-size:21px;font-weight:900">纯本地结账</div><div style="font-size:16px;font-weight:800">0 字节上传</div></div>'
+        '<div class="rc-stamp" style="position:static;transform:rotate(4deg);padding:7px 14px"><div style="font-size:21px;font-weight:600">纯本地结账</div><div style="font-size:20px;font-weight:600">0 字节上传</div></div>'
         f'<div>{_svg_postmark(data["year"], data["agent_count"])}</div></div>'
         '</div>'
         '<div style="border:2px solid #191917;background:#FCFAF5;padding:15px 22px;position:relative;display:flex;align-items:center;gap:18px">'
@@ -1857,9 +1748,9 @@ def _build_rc_pages(data: dict[str, Any]) -> list[str]:
         '<div style="position:absolute;right:-11px;top:50%;transform:translateY(-50%);width:20px;height:20px;border-radius:50%;background:#FCFAF5;border-left:2px solid #191917"></div>'
         f'<div>{_svg_datamatrix(data["tokens"] + data["sessions"], 96)}</div>'
         '<div style="flex:1">'
-        '<div style="font-size:23px;font-weight:900;color:#BA322A">年度纪念副券 · 凭此联明年继续白嫖缓存</div>'
-        f'<div class="tnum" style="font-family:var(--font-mono);font-size:21px;font-weight:800;margin:5px 0">NO.{data["year"]}-{data["sessions"]:05d}-{data["agent_count"]:02d}P · GATE {data["peak_hour"]:02d}:00</div>'
-        '<div style="font-size:19px;font-weight:800;color:#646058">仅本机只读统计 · 谢谢惠顾 · 永久留档</div></div>'
+        '<div style="font-size:23px;font-weight:600;color:#BA322A">年度纪念副券　/　请妥善留存</div>'
+        f'<div class="tnum" style="font-family:var(--font-mono);font-size:21px;font-weight:600;margin:5px 0">NO.{data["year"]}-{data["sessions"]:05d}-{data["agent_count"]:02d}P · GATE {data["peak_hour"]:02d}:00</div>'
+        '<div style="font-size:20px;font-weight:600;color:#646058">仅本机只读统计 · 谢谢惠顾 · 永久留档</div></div>'
         f'<div style="background:#191917;color:#FCFAF5;padding:14px 20px;font-family:var(--font-mono);font-size:34px;font-weight:900">{_esc(data["rank_code"])}</div>'
         '</div>'
         f'<div>{_svg_barcode(data["tokens"] + data["sessions"], 880, 50)}</div>'
@@ -1873,7 +1764,6 @@ def _build_rc_pages(data: dict[str, Any]) -> list[str]:
 def _build_bt_pages(data: dict[str, Any]) -> list[str]:
     loc = data["locale"]
     bg_studio = _asset_uri("gflow_bt_studio_bg.jpg")
-    aurora1 = _asset_uri("scene_bento_aurora_mesh.jpg")
     aurora2 = _asset_uri_first("gflow_bt_p2_aurora_hero.jpg", "scene_bento_aurora_mesh.jpg")
     vault_img = _asset_uri_first("gflow_bt_vault_crystal.jpg", "gflow_bt_prism_cache.jpg", "gflow_bt_tools_sculpture.jpg")
 
@@ -1881,104 +1771,59 @@ def _build_bt_pages(data: dict[str, Any]) -> list[str]:
         dots = "".join(f'<span class="bt-dot {"on" if i + 1 == page else ""}"></span>' for i in range(4))
         return (
             '<div class="bt-header">'
-            f'<div style="display:flex;align-items:baseline;gap:14px"><span style="font-size:30px;font-weight:900">智能体年鉴</span>'
-            f'<span style="font-size:22px;font-weight:800;color:#526278">{data["year"]} Keynote · {_esc(lbl)}</span></div>'
-            f'<div class="bt-pill-nav">{dots}<span class="tnum" style="font-family:var(--font-mono);font-size:20px;font-weight:900;margin-left:4px">0{page}/04</span></div>'
+            f'<div style="display:flex;align-items:baseline;gap:14px"><span style="font-size:30px;font-weight:700">智能体年鉴</span>'
+            f'<span style="font-size:22px;font-weight:600;color:#526278">{data["year"]}　/　{_esc(lbl)}</span></div>'
+            f'<div class="bt-pill-nav">{dots}<span class="tnum" style="font-family:var(--font-mono);font-size:20px;font-weight:600;margin-left:4px">0{page}/04</span></div>'
             '</div>'
         )
 
     # ---- Bento P01 ----
-    tiles = [
-        ("深度会话", f"{data['sessions']:,}", f"日均 {data['sessions_per_day']:.1f} 次心流", "#2563EB", "#EFF6FF", "crown", None),
-        ("思想往返", f"{data['messages']:,}", f"场均 {data['messages_per_session']:.1f} 轮对话", "#059669", "#ECFDF5", "layers", None),
-        ("自动执行", f"{data['tool_calls']:,}", f"杠杆 {data['tool_per_msg']}× · 省约 {data['saved_work_hours']}h" if data["tool_calls"] > 0 else "纯思辨对话流", "#EA580C", "#FFF7ED", "terminal", None),
-        ("活跃天数", f"{data['active_days']:,}<span class='unit'>天</span>", f"出勤 {data['attendance_pct']}% · 连击 {data['streak_n']} 天", "#4F46E5", "#EEF2FF", "flame", data["attendance_pct"]),
-    ]
-    bt_kpis = []
-    for cn, val, desc, c, pbg, ico, real_pct in tiles:
-        if real_pct is not None:
-            bar_html = (
-                f'<div style="display:flex;align-items:center;gap:12px">'
-                f'<div style="flex:1;height:12px;border-radius:99px;background:#E8EEF6;overflow:hidden"><div style="height:100%;width:{max(8, real_pct)}%;border-radius:99px;background:linear-gradient(90deg,{c},{c}AA)"></div></div>'
-                f'<span class="tnum" style="font-size:21px;font-weight:900;color:{c}">{real_pct}%</span></div>'
-            )
-        else:
-            bar_html = f'<div style="height:6px;border-radius:99px;background:linear-gradient(90deg,{c},{c}22);opacity:0.85"></div>'
-        bt_kpis.append(
-            '<div class="bt-glass" style="padding:26px 26px;display:flex;flex-direction:column;justify-content:space-between;height:278px">'
-            '<div style="display:flex;justify-content:space-between;align-items:center">'
-            f'<span style="background:{pbg};color:{c};padding:7px 18px;border-radius:99px;font-size:23px;font-weight:900">{cn}</span>'
-            f'<span style="display:inline-flex;padding:10px;border-radius:16px;background:{pbg};box-shadow:0 4px 10px {c}22">{_svg_icon(ico, 27, c)}</span></div>'
-            f'<div class="tnum" style="font-size:92px;font-weight:900;line-height:1.02">{val}</div>'
-            f'<div style="font-size:22px;font-weight:800;color:#526278">{_esc(desc)}</div>'
-            + bar_html
-            + '</div>'
-        )
-    bt_tag_pal = [("#EFF6FF", "#2563EB"), ("#ECFDF5", "#059669"), ("#EEF2FF", "#4F46E5"), ("#FFF7ED", "#EA580C"), ("#E0F2FE", "#0284C7"), ("#F1F5F9", "#0F172A")]
-    bt_tags = "".join(
-        f'<span style="background:{bg};color:{fg};padding:11px 20px;border-radius:99px;font-size:23px;font-weight:900;border:1.5px solid {fg}28">{_esc(t)}</span>'
-        for t, (bg, fg) in zip(data["tags"], bt_tag_pal)
+    accents = [("crown", "#315FE2"), ("layers", "#655BD4"), ("terminal", "#087F84"), ("flame", "#DA623A")]
+    tiles = "".join(
+        f'<section class="bt-glass"><header>{_svg_icon(icon, 36, color)}{label}</header>'
+        f'<strong>{_metric(value, loc)}</strong><small>{note}</small></section>'
+        for (label, value, note), (icon, color) in zip(_cover_metrics(data), accents)
     )
-    s_rat = data["streak_n"] / max(1, data["active_days"])
-    b_rat = min(1.0, data["agent_count"] / 7.0)
+    rings = _svg_activity_rings(data["cache_pct"], data["top_agent_pct"] / 100, data["attendance_pct"] / 100)
     p1 = (
         f'<div class="card bt" id="bt-01" style="background-image:url(\'{bg_studio}\')">'
         + GRAIN_SVG + _hdr(1, "年度概览")
-        + f'<div class="bt-hero" style="height:560px;padding:30px 32px;display:flex;flex-direction:column;justify-content:space-between;background-image:linear-gradient(95deg, rgba(8,14,32,0.90) 0%, rgba(10,16,36,0.68) 54%, rgba(10,16,36,0.12) 100%), url(\'{aurora1}\')">'
-        '<div style="display:flex;justify-content:space-between;align-items:center">'
-        '<div style="display:flex;gap:12px;align-items:center">'
-        f'<span style="background:rgba(255,255,255,0.14);border:1px solid rgba(255,255,255,0.28);backdrop-filter:blur(10px);padding:8px 18px;border-radius:99px;font-size:21px;font-weight:800">{data["agent_count"]} 端协同</span>'
-        f'<span style="background:rgba(99,102,241,0.34);border:1px solid rgba(165,180,252,0.5);color:#E0E7FF;padding:8px 18px;border-radius:99px;font-size:21px;font-weight:800">LV.{data["rpg_level"]} · {data["rank_code"]}</span>'
-        '</div>'
-        '<span style="display:inline-flex;align-items:center;gap:8px;background:rgba(16,185,129,0.22);border:1px solid rgba(52,211,153,0.52);color:#A7F3D0;padding:8px 18px;border-radius:99px;font-size:20px;font-weight:800">'
-        '<i style="width:10px;height:10px;border-radius:50%;background:#34D399;box-shadow:0 0 8px #34D399"></i>本地离线 · 0B 上传</span>'
-        '</div>'
-        f'<div><div style="font-size:28px;font-weight:800;color:#CBD5E1">{data["year"]}，你的个人算力引擎全速运转</div>'
-        f'<div class="tnum" style="font-size:178px;font-weight:900;line-height:0.98;letter-spacing:-4px;margin:12px 0 14px;text-shadow:0 6px 28px rgba(56,189,248,0.28)">{_esc(_fmt(data["tokens"], loc))}</div>'
-        f'<div class="tnum" style="font-size:24px;font-weight:800;color:#7DD3FC">精确 {data["tokens"]:,} Token · {data["first_mmdd"]} → {data["last_mmdd"]}</div></div>'
-        '<div style="background:rgba(15,23,42,0.66);border:1px solid rgba(255,255,255,0.22);backdrop-filter:blur(14px);border-radius:20px;padding:18px 24px;display:flex;justify-content:space-between;align-items:center">'
-        f'<span style="font-size:25px;font-weight:900">{_esc(data["analogy_line"])}</span>'
-        f'<span style="font-size:22px;font-weight:900;color:#6EE7B7">杠杆 {data["tool_per_msg"]}×</span>'
-        '</div></div>'
-        + f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">{"".join(bt_kpis)}</div>'
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">'
-        '<div class="bt-glass" style="padding:20px 24px;display:flex;justify-content:space-between;align-items:center">'
-        '<div><div style="font-size:22px;font-weight:900;color:#64748B">缓存估算节省</div>'
-        f'<div style="font-size:20px;font-weight:800;color:#059669;margin-top:4px">命中 {data["cache_pct"]}% · 打 {data["cache_pay_fold"]} 折</div></div>'
-        f'<div class="tnum" style="font-size:44px;font-weight:900;color:#059669">≈{_esc(data["est_saved_str"])}</div></div>'
-        '<div class="bt-glass" style="padding:20px 24px;display:flex;justify-content:space-between;align-items:center">'
-        f'<div><div style="font-size:22px;font-weight:900;color:#64748B">{_esc(data["chrono_title"])}</div>'
-        f'<div style="font-size:20px;font-weight:800;color:#2563EB;margin-top:4px">黄金窗 {_esc(data["golden_window"])}</div></div>'
-        f'<div class="tnum" style="font-size:44px;font-weight:900;color:#2563EB">{data["peak_hour"]:02d}:00</div></div>'
-        '</div>'
-        + '<div class="bt-glass" style="padding:24px 28px;flex:1;display:flex;justify-content:space-between;align-items:center;gap:20px">'
-        '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px">'
-        f'<div style="font-size:30px;font-weight:900">年度效率标签 · <span style="color:#2563EB">{_esc(data["personality"])}</span></div>'
-        f'<div style="display:flex;flex-wrap:wrap;gap:12px">{bt_tags}</div>'
-        f'<div style="font-size:21px;font-weight:800;color:#64748B">主力 {_esc(data["top_agent"])} ({data["top_agent_pct"]}%) · 省约 {data["saved_work_days"]} 工作日</div></div>'
-        f'<div style="width:206px;height:206px;flex-shrink:0">{_svg_activity_rings(data["cache_pct"], s_rat, b_rat)}</div>'
-        '</div>'
-        '<div class="bt-footer"><span>Local-First · 0B 云端足迹 · 瓷光工作台</span><span style="color:#2563EB">右滑查看 02 协作矩阵 →</span></div>'
-        '</div>'
+        + '<div class="bt-glass bt-orbit">'
+        + card_art.glass_orbit()
+        + f'<small>{data["first_mmdd"]}　—　{data["last_mmdd"]}</small>'
+        '<h1>全年累计 Token</h1>'
+        + _hero_value(data, 545)
+        + f'<small>{data["tokens"]:,} Token</small>'
+        f'<p>{_esc(data["analogy_line"])}</p></div>'
+        f'<div class="bt-tiles">{tiles}</div>'
+        '<div class="bt-glass bt-profile">'
+        f'<div><small>年度画像　/　LV. {data["rpg_level"]}　·　{_esc(data["rank_code"])}</small>'
+        f'<h2>{_esc(data["personality"])}</h2>'
+        f'<small>专注高峰　{_esc(data["golden_window"])}</small></div>'
+        f'<div style="height:260px">{rings}</div>'
+        f'<footer><div>缓存命中 {data["cache_pct"]}%<b style="color:#047956">约省 {_esc(data["est_saved_str"])}</b></div>'
+        f'<div>主要搭档 {data["top_agent_pct"]}%<b style="color:#2553CC">{_esc(data["top_agent"])}</b></div>'
+        f'<div>出勤率 {data["attendance_pct"]}%<b style="color:#584BC0">{data["active_days"]} 天</b></div></footer></div>'
+        '<div class="bt-footer"><span>Local-First · 0B 云端足迹 · 瓷光工作台</span><span style="color:#2563EB">右滑查看 02 协作矩阵 →</span></div></div>'
     )
 
-    # ---- Bento P02 (ZERO gaps in models/tools!) ----
+    # ---- Bento P02 ----
     agents = data["agents"]
     tot_s = sum(a["sessions"] for a in agents) or 1
     max_s = max((a["sessions"] for a in agents), default=1) or 1
     bcols = ["#2563EB", "#4F46E5", "#059669", "#EA580C", "#0284C7", "#DB2777"]
     bt_ag_rows = "".join(
         f'<div style="margin-bottom:13px"><div style="display:flex;justify-content:space-between;align-items:baseline">'
-        f'<span style="font-size:24px;font-weight:900"><i style="display:inline-block;width:13px;height:13px;border-radius:4px;background:{bcols[i % 6]};margin-right:9px"></i>{_esc(a["agent"])}</span>'
-        f'<span class="tnum" style="font-size:23px;font-weight:900;color:{bcols[i % 6]}">{int(round(100 * a["sessions"] / tot_s))}% · {_esc(_fmt(a["tokens"], loc))}</span></div>'
-        f'<div style="display:flex;align-items:center;gap:10px;margin-top:5px"><div style="flex:1;height:13px;border-radius:99px;background:#EEF2F8"><div style="height:100%;width:{max(6, round(100 * a["sessions"] / max_s, 1))}%;border-radius:99px;background:linear-gradient(90deg,{bcols[i % 6]},{bcols[i % 6]}BB)"></div></div>'
-        f'<span class="tnum" style="font-size:20px;font-weight:800;color:#64748B;min-width:96px;text-align:right">{a["sessions"]:,}次</span></div></div>'
+        f'<span style="font-size:24px;font-weight:600"><i style="display:inline-block;width:13px;height:13px;border-radius:4px;background:{bcols[i % 6]};margin-right:9px"></i>{_esc(a["agent"])}</span>'
+        f'<span class="tnum" style="font-size:23px;font-weight:600;color:{bcols[i % 6]}">{int(round(100 * a["sessions"] / tot_s))}% · {_esc(_fmt(a["tokens"], loc))}</span></div>'
+        f'<div style="display:flex;align-items:center;gap:10px;margin-top:5px"><div style="flex:1;height:13px;border-radius:99px;background:#EEF2F8"><div style="height:100%;width:{round(100 * a["sessions"] / max_s, 1)}%;border-radius:99px;background:linear-gradient(90deg,{bcols[i % 6]},{bcols[i % 6]}BB)"></div></div>'
+        f'<span class="tnum" style="font-size:20px;font-weight:600;color:#64748B;min-width:96px;text-align:right">{a["sessions"]:,}次</span></div></div>'
         for i, a in enumerate(agents[:6])
     )
     mod_pills = "".join(
         f'<div style="background:{bg};color:{fg};padding:14px 18px;border-radius:16px;display:flex;justify-content:space-between;align-items:center;border:1.5px solid {fg}24">'
-        f'<span style="font-family:var(--font-mono);font-size:22px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(m)}</span>'
-        f'<span class="tnum" style="font-family:var(--font-mono);font-size:20px;font-weight:900;opacity:0.85">#0{i + 1}</span></div>'
+        f'<span style="font-family:var(--font-mono);font-size:22px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(m)}</span>'
+        f'<span class="tnum" style="flex-shrink:0;font-family:var(--font-mono);font-size:20px;font-weight:600;opacity:0.85">#0{i + 1}</span></div>'
         for i, (m, (bg, fg)) in enumerate(zip(data["top_models"][:4], [("#EFF6FF","#2563EB"),("#EEF2FF","#4F46E5"),("#ECFDF5","#059669"),("#FFF7ED","#EA580C")]))
     )
     ctopics = data["clean_topics"]
@@ -1986,53 +1831,53 @@ def _build_bt_pages(data: dict[str, Any]) -> list[str]:
     max_tp = max((c for _, c, _ in ctopics), default=1) or 1
     bt_tp_rows = "".join(
         f'<div style="display:grid;grid-template-columns:108px 1fr 72px;align-items:center;gap:12px">'
-        f'<span style="font-size:24px;font-weight:900;color:{"#64748B" if is_o else "#0F172A"}">{_esc(tl)}</span>'
-        f'<div style="height:18px;border-radius:99px;background:#EEF2F8"><div style="height:100%;width:{max(6, round(100 * tc / max_tp, 1))}%;border-radius:99px;background:{"#94A3B8" if is_o else bcols[i % 4]}"></div></div>'
-        f'<span class="tnum" style="text-align:right;font-size:23px;font-weight:900;color:{"#64748B" if is_o else bcols[i % 4]}">{_fmt_pct(tc, tot_tp)}</span></div>'
+        f'<span style="font-size:24px;font-weight:600;color:{"#64748B" if is_o else "#0F172A"}">{_esc(tl)}</span>'
+        f'<div style="height:18px;border-radius:99px;background:#EEF2F8"><div style="height:100%;width:{round(100 * tc / max_tp, 1)}%;border-radius:99px;background:{"#94A3B8" if is_o else bcols[i % 4]}"></div></div>'
+        f'<span class="tnum" style="text-align:right;font-size:23px;font-weight:600;color:{"#64748B" if is_o else bcols[i % 4]}">{_fmt_pct(tc, tot_tp)}</span></div>'
         for i, (tl, tc, is_o) in enumerate(ctopics)
     )
     tools = data["norm_tools"][:5]
     max_t = max((c for _, c in tools), default=1) or 1
     bt_tool_rows = "".join(
         f'<div style="background:#F8FAFC;border:1.2px solid #E2E8F0;border-radius:18px;padding:17px 22px;display:grid;grid-template-columns:256px 1fr 164px;align-items:center;gap:16px">'
-        f'<span style="font-family:var(--font-mono);font-size:26px;font-weight:900"><span style="color:{bcols[i % 5]};margin-right:10px">0{i + 1}</span>{_esc(tn)}</span>'
-        f'<div style="height:18px;border-radius:99px;background:#E2E8F0"><div style="height:100%;width:{max(5, round(100 * tc / max_t, 1))}%;border-radius:99px;background:linear-gradient(90deg,{bcols[i % 5]},{bcols[i % 5]}AA)"></div></div>'
-        f'<span class="tnum" style="text-align:right;font-family:var(--font-mono);font-size:25px;font-weight:900;color:{bcols[i % 5]}">{tc:,} 次</span></div>'
+        f'<span class="tool-name" style="font-family:var(--font-mono);font-size:26px;font-weight:700"><span style="color:{bcols[i % 5]};margin-right:10px">0{i + 1}</span>{_esc(tn)}</span>'
+        f'<div style="height:18px;border-radius:99px;background:#E2E8F0"><div style="height:100%;width:{round(100 * tc / max_t, 1)}%;border-radius:99px;background:linear-gradient(90deg,{bcols[i % 5]},{bcols[i % 5]}AA)"></div></div>'
+        f'<span class="tnum" style="text-align:right;font-family:var(--font-mono);font-size:25px;font-weight:700;color:{bcols[i % 5]}">{tc:,} 次</span></div>'
         for i, (tn, tc) in enumerate(tools)
     )
     bt_heavy_pill = (
-        f'<span style="background:rgba(16,185,129,0.24);border:1px solid rgba(52,211,153,0.48);color:#A7F3D0;padding:7px 16px;border-radius:99px;font-size:20px;font-weight:800">重装核武 {_esc(data["heavy_agent"])} · {data["heavy_ratio"]}×</span>'
+        f'<span style="background:rgba(16,185,129,0.24);border:1px solid rgba(52,211,153,0.48);color:#A7F3D0;padding:7px 16px;border-radius:99px;font-size:20px;font-weight:600">重装核武 {_esc(data["heavy_agent"])} · {data["heavy_ratio"]}×</span>'
         if data["has_heavy_contrast"]
-        else f'<span style="background:rgba(16,185,129,0.24);border:1px solid rgba(52,211,153,0.48);color:#A7F3D0;padding:7px 16px;border-radius:99px;font-size:20px;font-weight:800">最深 {data["max_messages_session"]:,} 轮</span>'
+        else f'<span style="background:rgba(16,185,129,0.24);border:1px solid rgba(52,211,153,0.48);color:#A7F3D0;padding:7px 16px;border-radius:99px;font-size:20px;font-weight:600">最深 {data["max_messages_session"]:,} 轮</span>'
     )
     p2 = (
         f'<div class="card bt" id="bt-02" style="background-image:url(\'{bg_studio}\')">'
         + GRAIN_SVG + _hdr(2, "多智能体协作矩阵")
         + f'<div class="bt-hero" style="height:248px;padding:24px 28px;display:flex;flex-direction:column;justify-content:space-between;background-image:linear-gradient(95deg, rgba(8,14,32,0.92) 0%, rgba(12,20,44,0.74) 58%, rgba(12,20,44,0.18) 100%), url(\'{aurora2}\');background-position:right center">'
         '<div style="display:flex;gap:12px;align-items:center">'
-        f'<span style="background:rgba(37,99,235,0.38);border:1px solid rgba(96,165,250,0.5);color:#DBEAFE;padding:7px 16px;border-radius:99px;font-size:20px;font-weight:800">主力引擎 · {_esc(data["loyalty_tag"])}</span>'
+        f'<span style="background:rgba(37,99,235,0.38);border:1px solid rgba(96,165,250,0.5);color:#DBEAFE;padding:7px 16px;border-radius:99px;font-size:20px;font-weight:600">主力引擎 · {_esc(data["loyalty_tag"])}</span>'
         + bt_heavy_pill
         + '</div>'
         '<div>'
         f'<div style="font-size:64px;font-weight:900;line-height:1.04">{_esc(data["top_agent"])}</div>'
-        f'<div class="tnum" style="font-size:24px;font-weight:800;color:#7DD3FC;margin-top:8px">驱动 {data["top_agent_pct"]}% 日常流 · {agents[0]["sessions"] if agents else 0:,} 会话 · {_esc(_fmt(agents[0]["tokens"], loc) if agents else "0")}</div>'
+        f'<div class="tnum" style="font-size:24px;font-weight:600;color:#7DD3FC;margin-top:8px">驱动 {data["top_agent_pct"]}% 会话 · {agents[0]["sessions"] if agents else 0:,} 会话 · {_esc(_fmt(agents[0]["tokens"], loc) if agents else "0")}</div>'
         '</div></div>'
         '<div class="bt-glass" style="padding:18px 22px;display:grid;grid-template-columns:390px 1fr;gap:20px;align-items:center">'
-        f'<div style="display:flex;flex-direction:column;align-items:center"><div style="width:386px;height:360px">{_svg_bubble_cluster_glass(agents, loc)}</div>'
-        f'<div style="font-size:21px;font-weight:900;color:#64748B;margin-top:4px">共 {data["sessions"]:,} 次本地会话</div></div>'
+        f'<div style="display:flex;flex-direction:column;align-items:center"><div style="width:386px;height:360px">{_session_ring(agents, bcols)}</div>'
+        f'<div style="font-size:21px;font-weight:600;color:#64748B;margin-top:4px">共 {data["sessions"]:,} 次本地会话</div></div>'
         f'<div>{bt_ag_rows}</div></div>'
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">'
-        f'<div class="bt-glass" style="padding:18px 20px;display:flex;flex-direction:column;gap:14px"><div style="font-size:27px;font-weight:900">核心模型引擎（Top 4）</div><div style="display:flex;flex-direction:column;gap:11px">{mod_pills}</div></div>'
+        '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">'
+        f'<div class="bt-glass" style="padding:18px 20px;display:flex;flex-direction:column;gap:14px"><div style="font-size:27px;font-weight:700">核心模型引擎（Top 4）</div><div style="display:flex;flex-direction:column;gap:11px">{mod_pills}</div></div>'
         '<div class="bt-glass" style="padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:14px">'
-        f'<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:27px;font-weight:900">协作场景 DNA</span><span style="background:#EFF6FF;color:#2563EB;padding:5px 14px;border-radius:99px;font-size:19px;font-weight:900">{_esc(data["lead_domain_str"])}</span></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:27px;font-weight:700">协作场景 DNA</span><span style="background:#EFF6FF;color:#2563EB;padding:5px 14px;border-radius:99px;font-size:20px;font-weight:600">{_esc(data["lead_domain_str"])}</span></div>'
         f'<div style="display:flex;flex-direction:column;gap:16px">{bt_tp_rows}</div>'
-        f'<div style="padding-top:12px;border-top:1px solid #E2E8F0;display:flex;justify-content:space-between;font-size:20px;font-weight:900;color:#64748B">'
+        f'<div style="padding-top:12px;border-top:1px solid #E2E8F0;display:flex;justify-content:space-between;font-size:20px;font-weight:600;color:#64748B">'
         f'<span>最深心流</span><span class="tnum" style="color:#2563EB">{data["max_messages_session"]:,} 轮 · {_esc(_fmt(data["max_tokens_session"], loc))}</span></div>'
         '</div></div>'
         '<div class="bt-glass" style="padding:20px 24px;flex:1;display:flex;flex-direction:column;justify-content:space-between">'
-        f'<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:29px;font-weight:900">高频执行原语（Top 5）</span><span style="background:#ECFDF5;color:#059669;padding:6px 16px;border-radius:99px;font-size:21px;font-weight:900">命令行占 {data["shell_share_pct"]}%</span></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:29px;font-weight:700">常用工具（Top 5）</span><span style="background:#ECFDF5;color:#059669;padding:6px 16px;border-radius:99px;font-size:21px;font-weight:600">命令行占 {data["shell_share_pct"]}%</span></div>'
         f'<div style="display:flex;flex-direction:column;justify-content:space-evenly;flex:1;margin:8px 0">{bt_tool_rows}</div>'
-        f'<div style="padding-top:10px;border-top:1px solid #E2E8F0;display:flex;justify-content:space-between;font-size:22px;font-weight:900;color:#64748B">'
+        f'<div style="padding-top:10px;border-top:1px solid #E2E8F0;display:flex;justify-content:space-between;font-size:22px;font-weight:600;color:#64748B">'
         f'<span>累计执行 {_esc(_fmt(data["tool_calls"], loc))} 次</span><span style="color:#059669">场均 {data["tools_per_session"]:.1f} 次 · 杠杆 {data["tool_per_msg"]}×</span></div>'
         '</div>'
         '<div class="bt-footer"><span>Local-First · 0B 云端足迹 · 瓷光工作台</span><span style="color:#2563EB">右滑查看 03 黄金心流 →</span></div>'
@@ -2055,50 +1900,50 @@ def _build_bt_pages(data: dict[str, Any]) -> list[str]:
         + GRAIN_SVG + _hdr(3, "黄金心流与节律")
         + f'<div class="bt-hero" style="height:270px;padding:22px 26px;display:grid;grid-template-columns:1.06fr 0.96fr 0.98fr;gap:14px;align-items:center;background-image:linear-gradient(115deg, rgba(9,19,38,0.92) 0%, rgba(13,27,53,0.78) 58%, rgba(10,36,56,0.42) 100%), url(\'{aurora2}\');background-position:left bottom">'
         '<div>'
-        f'<div style="font-size:21px;font-weight:800;color:#6EE7B7">{_esc(data["chrono_title"])} · {_esc(data["golden_window"])}</div>'
+        f'<div style="font-size:21px;font-weight:600;color:#6EE7B7">{_esc(data["chrono_title"])} · {_esc(data["golden_window"])}</div>'
         f'<div class="tnum" style="font-size:110px;font-weight:900;line-height:1.0;margin:4px 0">{data["peak_hour"]:02d}:00</div>'
-        f'<div style="font-size:22px;font-weight:800;color:#A5B4FC">峰值时刻 · {data["peak_weekday_zh"]}最强</div></div>'
+        f'<div style="font-size:22px;font-weight:600;color:#A5B4FC">峰值时刻 · {data["peak_weekday_zh"]}最强</div></div>'
         '<div style="background:rgba(15,23,42,0.66);border:1px solid rgba(125,211,252,0.36);backdrop-filter:blur(12px);border-radius:20px;padding:16px 18px">'
-        '<div style="font-size:20px;font-weight:800;color:#7DD3FC">年度峰值日</div>'
+        '<div style="font-size:20px;font-weight:600;color:#7DD3FC">年度峰值日</div>'
         f'<div class="tnum" style="font-size:62px;font-weight:900;line-height:1.06;margin:6px 0">{data["max_daily"]:,}<span class="unit">次</span></div>'
-        f'<div style="font-size:20px;font-weight:800;color:#6EE7B7">{_esc(data["busiest_mmdd"])} · {data["busiest_mult"]}× 常态</div></div>'
+        f'<div style="font-size:20px;font-weight:600;color:#6EE7B7">{_esc(data["busiest_mmdd"])} · {data["busiest_mult"]}× 常态</div></div>'
         '<div style="background:rgba(15,23,42,0.66);border:1px solid rgba(165,180,252,0.36);backdrop-filter:blur(12px);border-radius:20px;padding:16px 18px">'
-        '<div style="font-size:20px;font-weight:800;color:#C7D2FE">最晚心流时刻</div>'
+        '<div style="font-size:20px;font-weight:600;color:#C7D2FE">最晚心流时刻</div>'
         f'<div class="tnum" style="font-size:48px;font-weight:900;line-height:1.15;margin:10px 0 8px;color:#F8FAFC">{_esc(bt_night_lbl)}</div>'
-        f'<div style="font-size:19.5px;font-weight:700;color:#CBD5E1">{_esc(bt_night_sub)}</div></div>'
+        f'<div style="font-size:20px;font-weight:700;color:#CBD5E1">{_esc(bt_night_sub)}</div></div>'
         '</div>'
         '<div class="bt-glass" style="padding:16px 22px">'
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
-        f'<span style="font-size:29px;font-weight:900">年度每日协作热力图</span><span style="background:#ECFDF5;color:#059669;padding:6px 16px;border-radius:99px;font-size:21px;font-weight:900">{data["active_days"]} 天 · {data["first_mmdd"]} → {data["last_mmdd"]}</span></div>'
+        f'<span style="font-size:29px;font-weight:700">每日协作热力图</span><span style="background:#ECFDF5;color:#059669;padding:6px 16px;border-radius:99px;font-size:21px;font-weight:600">{data["active_days"]} 天 · {data["first_mmdd"]} → {data["last_mmdd"]}</span></div>'
         + _render_heatmap_with_sidecar(data, bt_heat, "#526278", bt_sidecar, radius=4, glow_col="rgba(5,150,105,0.45)", card_bg="#F8FAFC", card_border="1.2px solid #E2E8F0", sub_col="#64748B")
         + '</div>'
         '<div class="bt-glass" style="padding:16px 22px;height:302px;display:flex;flex-direction:column">'
-        f'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="font-size:29px;font-weight:900">12 个月活跃节奏</span><span style="background:#EFF6FF;color:#2563EB;padding:5px 16px;border-radius:99px;font-size:21px;font-weight:900">{peak_m}月 {mpeak}次（占 {data["peak_month_share_pct"]}%）</span></div>'
-        f'<div style="flex:1;min-height:0">{_svg_monthly_trend_wide(data["monthly"], "#2563EB", "#93C5FD", "#4F46E5", "#526278", radius=7)}</div></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span style="font-size:29px;font-weight:700">12 个月活跃节奏</span><span style="background:#EFF6FF;color:#2563EB;padding:5px 16px;border-radius:99px;font-size:21px;font-weight:600">{peak_m}月 {mpeak}次（占 {data["peak_month_share_pct"]}%）</span></div>'
+        f'<div style="flex:1;min-height:0">{_svg_monthly_trend_wide(data["monthly"], "#2563EB", "#93C5FD", "#526278", radius=7)}</div></div>'
         '<div style="display:grid;grid-template-columns:1.08fr 0.92fr;gap:16px;height:380px">'
         '<div class="bt-glass" style="padding:16px 20px;display:flex;flex-direction:column">'
-        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><span style="font-size:28px;font-weight:900">星期偏好</span><span style="font-size:21px;font-weight:900;color:#4F46E5">{data["peak_weekday_zh"]} · 周末 {data["weekend_pct"]}%</span></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px"><span style="font-size:28px;font-weight:700">星期偏好</span><span style="font-size:21px;font-weight:600;color:#4F46E5">{data["peak_weekday_zh"]} · 周末 {data["weekend_pct"]}%</span></div>'
         f'<div style="flex:1;min-height:0">{_svg_weekday_bars(data["weekdays"], "#4F46E5", "#C7D2FE", "#526278", radius=7)}</div></div>'
         '<div class="bt-glass" style="padding:14px 18px;display:flex;flex-direction:column;align-items:center;justify-content:space-between">'
-        '<div style="width:100%;font-size:28px;font-weight:900">24 小时极光光环钟</div>'
+        '<div style="width:100%;font-size:28px;font-weight:700">24 小时极光光环钟</div>'
         f'<div style="width:312px;height:312px">{_svg_polar_clock(data["hourly"], data["peak_hour"], "bento")}</div></div>'
         '</div>'
         '<div class="bt-glass" style="padding:18px 24px;flex:1;display:flex;flex-direction:column;justify-content:space-between">'
-        f'<div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:29px;font-weight:900">Token 流向与缓存节流</div><div style="font-size:20px;font-weight:800;color:#64748B;margin-top:3px">{data["cache_pct"]}% 上下文命中复用（{_esc(_fmt(data["cached_tokens"], loc))}）</div></div>'
-        f'<span style="background:#ECFDF5;color:#059669;padding:8px 18px;border-radius:99px;font-size:22px;font-weight:900">打 {data["cache_pay_fold"]} 折 · 省 ≈ {_esc(data["est_saved_str"])}</span></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:29px;font-weight:700">Token 流向与缓存节流</div><div style="font-size:20px;font-weight:600;color:#64748B;margin-top:3px">{data["cache_pct"]}% 上下文命中复用（{_esc(_fmt(data["cached_tokens"], loc))}）</div></div>'
+        f'<span style="background:#ECFDF5;color:#059669;padding:8px 18px;border-radius:99px;font-size:22px;font-weight:600">打 {data["cache_pay_fold"]} 折 · 省 ≈ {_esc(data["est_saved_str"])}</span></div>'
         f'<div style="flex:1;min-height:0;display:flex;align-items:center;margin-top:4px">{_svg_token_sankey_wide(data["input_tokens"], data["cached_tokens"], data["output_tokens"], data["reasoning_tokens"], loc)}</div>'
         '</div>'
         '<div class="bt-footer"><span>Local-First · 0B 云端足迹 · 瓷光工作台</span><span style="color:#2563EB">右滑查看 04 年度效率名片 →</span></div>'
         '</div>'
     )
 
-    # ---- Bento P04 (ZERO overlap, natural height badges!) ----
+    # ---- Bento P04 ----
     b_styles = [("#2563EB","#EFF6FF"),("#059669","#ECFDF5"),("#EA580C","#FFF7ED"),("#4F46E5","#EEF2FF"),("#D97706","#FEF3C7"),("#0284C7","#E0F2FE")]
     bt_badges = "".join(
         f'<div style="background:#F8FAFC;border:1.2px solid #E2E8F0;border-radius:20px;padding:15px 18px;display:flex;flex-direction:column;justify-content:center;gap:6px">'
         f'<div style="display:flex;align-items:center;gap:10px"><span style="display:inline-flex;padding:7px;border-radius:12px;background:{bg}">{_svg_icon(k, 23, col)}</span>'
-        f'<span style="font-size:22px;font-weight:900;color:#475569">{_esc(bt)}</span></div>'
-        f'<div class="tnum" style="font-size:33px;font-weight:900;color:{col};line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(bval)}</div>'
+        f'<span style="font-size:22px;font-weight:600;color:#475569">{_esc(bt)}</span></div>'
+        f'<div class="tnum" style="font-size:34px;font-weight:700;color:#153465;line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(bval)}</div>'
         f'<div style="font-size:20px;font-weight:700;color:#64748B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(bsub)}</div></div>'
         for (k, bt, bval, bsub), (col, bg) in zip(data["theme_badges"]["BentoLight"], b_styles)
     )
@@ -2107,41 +1952,41 @@ def _build_bt_pages(data: dict[str, Any]) -> list[str]:
         + GRAIN_SVG + _hdr(4, "年度效率名片")
         + f'<div class="bt-hero" style="height:282px;padding:22px 26px;display:flex;justify-content:space-between;align-items:center;background-image:linear-gradient(120deg, rgba(16,14,38,0.92) 0%, rgba(23,21,59,0.78) 58%, rgba(28,26,66,0.34) 100%), url(\'{aurora2}\');background-position:right top">'
         '<div style="max-width:675px">'
-        f'<span style="background:rgba(16,185,129,0.24);border:1px solid rgba(52,211,153,0.48);color:#A7F3D0;padding:6px 18px;border-radius:99px;font-size:20px;font-weight:800">{data["year"]} 年度效率名片 · LV.{data["rpg_level"]}</span>'
+        f'<span style="background:rgba(16,185,129,0.24);border:1px solid rgba(52,211,153,0.48);color:#A7F3D0;padding:6px 18px;border-radius:99px;font-size:20px;font-weight:600">{data["year"]} 年度效率名片 · LV.{data["rpg_level"]}</span>'
         f'<div style="font-size:64px;font-weight:900;line-height:1.08;margin:10px 0 8px">{_esc(data["personality"])}</div>'
-        f'<div style="font-size:24px;font-weight:800;color:#C7D2FE">{_esc(data["analogy_line"])}</div>'
+        f'<div style="font-size:24px;font-weight:600;color:#C7D2FE">{_esc(data["analogy_line"])}</div>'
         '<div style="display:flex;gap:10px;margin-top:14px">'
-        f'<span style="background:rgba(37,99,235,0.44);color:#DBEAFE;padding:7px 16px;border-radius:99px;font-size:20px;font-weight:800">Token {_esc(_fmt(data["tokens"], loc))}</span>'
-        f'<span style="background:rgba(79,70,229,0.44);color:#E0E7FF;padding:7px 16px;border-radius:99px;font-size:20px;font-weight:800">省约 {_esc(data["saved_work_hours"])}h</span>'
-        f'<span style="background:rgba(5,150,105,0.44);color:#D1FAE5;padding:7px 16px;border-radius:99px;font-size:20px;font-weight:800">省 {_esc(data["est_saved_str"])}</span>'
+        f'<span style="background:rgba(37,99,235,0.44);color:#DBEAFE;padding:7px 16px;border-radius:99px;font-size:20px;font-weight:600">Token {_esc(_fmt(data["tokens"], loc))}</span>'
+        f'<span style="background:rgba(79,70,229,0.44);color:#E0E7FF;padding:7px 16px;border-radius:99px;font-size:20px;font-weight:600">省约 {_esc(data["saved_work_hours"])}h</span>'
+        f'<span style="background:rgba(5,150,105,0.44);color:#D1FAE5;padding:7px 16px;border-radius:99px;font-size:20px;font-weight:600">省 {_esc(data["est_saved_str"])}</span>'
         '</div></div>'
         '<div class="bt-holo-wrap" style="width:234px;height:234px"><div class="bt-holo-inner">'
-        '<div style="font-size:19px;font-weight:800;color:#A5B4FC">全息战力评级</div>'
+        '<div style="font-size:20px;font-weight:600;color:#A5B4FC">全息战力评级</div>'
         f'<div class="tnum" style="font-size:80px;font-weight:900;line-height:1;background:linear-gradient(135deg,#A7F3D0,#7DD3FC,#E9D5FF);-webkit-background-clip:text;-webkit-text-fill-color:transparent">{_esc(data["rank_code"])}</div>'
-        f'<div style="font-size:21px;font-weight:900;color:#fff">{_esc(data["rank_title"])}</div>'
+        f'<div style="font-size:21px;font-weight:600;color:#fff">{_esc(data["rank_title"])}</div>'
         f'<div style="height:9px;border-radius:99px;background:rgba(255,255,255,0.14);overflow:hidden"><div style="height:100%;width:{data["radar_avg"]}%;background:linear-gradient(90deg,#34D399,#38BDF8)"></div></div>'
         '</div></div></div>'
         '<div class="bt-glass" style="padding:18px 24px;height:432px;display:flex;flex-direction:column">'
-        f'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span style="font-size:29px;font-weight:900">五维能力雷达与明细</span><span style="background:#EFF6FF;color:#2563EB;padding:6px 16px;border-radius:99px;font-size:21px;font-weight:900">均分 {data["radar_avg"]} / 100</span></div>'
+        f'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span style="font-size:29px;font-weight:700">五维能力雷达与明细</span><span style="background:#EFF6FF;color:#2563EB;padding:6px 16px;border-radius:99px;font-size:21px;font-weight:600">均分 {data["radar_avg"]} / 100</span></div>'
         '<div style="display:grid;grid-template-columns:450px 1fr;gap:24px;align-items:center;flex:1;min-height:0">'
         f'<div style="height:344px">{_svg_radar(data["radar_axes"], "#2563EB", "#4F46E5", "#0EA5E9", "#B8C4D8", "#0F172A", "#2563EB")}</div>'
-        f'{_render_radar_axis_bars(data["radar_axes"], ["#2563EB", "#059669", "#4F46E5", "#EA580C", "#0284C7"], "#E8EEF6", "#0F172A", radius=99)}'
+        f'{_render_radar_axis_bars(data["radar_axes"], ["#2563EB"], "#E8EEF6", "#0F172A", radius=99)}'
         '</div></div>'
         '<div class="bt-glass" style="padding:18px 22px;display:flex;flex-direction:column;gap:12px">'
-        '<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:29px;font-weight:900">年度成就徽章墙</span><span style="font-size:22px;font-weight:900;color:#059669">解锁 6/6</span></div>'
+        '<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:29px;font-weight:700">年度成就徽章墙</span><span style="font-size:22px;font-weight:600;color:#059669">解锁 6/6</span></div>'
         f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">{bt_badges}</div></div>'
         '<div class="bt-glass" style="padding:22px 26px;flex:1;display:flex;justify-content:space-between;align-items:center;gap:22px">'
         '<div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;height:100%">'
         '<div><div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">'
-        '<span style="background:#EFF6FF;color:#2563EB;padding:6px 16px;border-radius:99px;font-size:20px;font-weight:900">YEAR IN REVIEW · 年度宣言</span>'
-        '<span style="background:#ECFDF5;color:#059669;padding:6px 16px;border-radius:99px;font-size:20px;font-weight:900">● 0B 云端上传</span></div>'
-        f'<div style="font-size:31px;font-weight:900;line-height:1.5;color:#0F172A">{_esc(data["quotes"]["BentoLight"])}</div></div>'
+        '<span style="background:#EFF6FF;color:#2563EB;padding:6px 16px;border-radius:99px;font-size:20px;font-weight:600">YEAR IN REVIEW · 年度宣言</span>'
+        '<span style="background:#ECFDF5;color:#059669;padding:6px 16px;border-radius:99px;font-size:20px;font-weight:600">● 0B 云端上传</span></div>'
+        f'<div style="text-wrap:balance;font-size:32px;font-weight:600;line-height:1.58;color:#0F172A">{_esc(data["quotes"]["BentoLight"])}</div></div>'
         '<div style="display:flex;gap:10px;flex-wrap:wrap">'
-        f'<span style="background:#F1F5F9;color:#0F172A;padding:8px 16px;border-radius:99px;font-size:20px;font-weight:900">✦ {data["sessions"]:,} 次心流</span>'
-        f'<span style="background:#ECFDF5;color:#059669;padding:8px 16px;border-radius:99px;font-size:20px;font-weight:900">✦ 缓存打 {data["cache_pay_fold"]} 折</span>'
-        f'<span style="background:#EEF2FF;color:#4F46E5;padding:8px 16px;border-radius:99px;font-size:20px;font-weight:900">✦ 连击 {data["streak_n"]} 天</span>'
+        f'<span style="background:#F1F5F9;color:#0F172A;padding:8px 16px;border-radius:99px;font-size:20px;font-weight:600">✦ {data["sessions"]:,} 次心流</span>'
+        f'<span style="background:#ECFDF5;color:#059669;padding:8px 16px;border-radius:99px;font-size:20px;font-weight:600">✦ 缓存打 {data["cache_pay_fold"]} 折</span>'
+        f'<span style="background:#EEF2FF;color:#4F46E5;padding:8px 16px;border-radius:99px;font-size:20px;font-weight:600">✦ 连击 {data["streak_n"]} 天</span>'
         '</div>'
-        '<div style="border-top:1px solid #E2E8F0;padding-top:10px;display:flex;justify-content:space-between;align-items:center;font-size:20px;font-weight:800;color:#64748B">'
+        '<div style="border-top:1px solid #E2E8F0;padding-top:10px;display:flex;justify-content:space-between;align-items:center;font-size:20px;font-weight:600;color:#64748B">'
         '<span>严格只读 · 自动跳过密钥 · 仅聚合统计</span>'
         f'<span class="tnum" style="font-family:var(--font-mono);color:#2563EB">ARC-{data["year"]}-{data["sessions"]:05d}</span></div>'
         '</div>'
@@ -2159,12 +2004,11 @@ def _build_bt_pages(data: dict[str, Any]) -> list[str]:
 # ======================================================================
 def _build_tm_pages(data: dict[str, Any]) -> list[str]:
     loc = data["locale"]
-    tm_emblem_img = _asset_uri("gflow_tm_cyber_emblem.jpg")
 
     def _tm_wrap(page: int, cmd: str, tab_name: str, body: str) -> str:
         tabs = [("01", "总览"), ("02", "阵营"), ("03", "节奏"), ("04", "收官")]
         tab_html = "".join(
-            f'<span style="padding:0 14px;display:flex;align-items:center;{"background:#238636;color:#fff" if i + 1 == page else "color:#8B949E"}">{n}:{t}</span>'
+            f'<span style="padding:0 14px;display:flex;align-items:center;{"background:#56F6C9;color:#090F16" if i + 1 == page else "color:#8B949E"}">{n}:{t}</span>'
             for i, (n, t) in enumerate(tabs)
         )
         return (
@@ -2173,112 +2017,64 @@ def _build_tm_pages(data: dict[str, Any]) -> list[str]:
             + '<div class="tm-win">'
             + '<div class="tm-titlebar">'
             '<div class="tm-dots"><i style="background:#FF5F56"></i><i style="background:#FFBD2E"></i><i style="background:#27C93F"></i>'
-            f'<span style="margin-left:10px;font-size:20px;font-weight:800;color:#C9D1D9">root@local:~/agent-wrapped ({tab_name})</span></div>'
-            f'<div style="display:flex;gap:14px;font-size:19px;font-weight:900"><span style="color:#39FF14">● OFFLINE</span><span style="color:#FBBF24">CACHE {data["cache_pct"]}%</span><span style="color:#38BDF8">0{page}/04</span></div>'
+            f'<span style="margin-left:10px;font-size:20px;font-weight:600;color:#C9D1D9">root@local:~/agent-wrapped ({tab_name})</span></div>'
+            f'<div style="display:flex;gap:14px;font-size:20px;font-weight:600"><span style="color:#56F6C9">● OFFLINE</span><span style="color:#F6C887">CACHE {data["cache_pct"]}%</span><span style="color:#75CFFF">0{page}/04</span></div>'
             '</div>'
             '<div class="tm-body">'
-            f'<div class="tm-prompt"><span style="color:#39FF14">❯</span><span style="color:#38BDF8">agent-wrapped</span><span style="color:#E6EDF3">{_esc(cmd)}</span>'
-            '<span style="display:inline-block;width:11px;height:22px;background:#39FF14;margin-left:2px;box-shadow:0 0 8px #39FF14"></span></div>'
+            f'<div class="tm-prompt"><span style="color:#56F6C9">❯</span><span style="color:#75CFFF">agent-wrapped</span><span style="color:#E6EDF3">{_esc(cmd)}</span>'
+            '<span style="display:inline-block;width:11px;height:22px;background:#56F6C9;margin-left:2px;box-shadow:0 0 8px #56F6C9"></span></div>'
             + body
             + '</div>'
             '<div class="tm-statusbar">'
-            f'<div style="display:flex;align-items:stretch"><span class="tm-seg" style="background:#38BDF8;color:#06090F">NORMAL</span>{tab_html}</div>'
-            f'<div style="display:flex;align-items:stretch"><span class="tm-seg" style="background:#182332;color:#39FF14">0B UPLOAD</span><span class="tm-seg" style="background:#FBBF24;color:#06090F">EXIT 0</span></div>'
+            f'<div style="display:flex;align-items:stretch"><span class="tm-seg" style="background:#75CFFF;color:#06090F">NORMAL</span>{tab_html}</div>'
+            f'<div style="display:flex;align-items:stretch"><span class="tm-seg" style="background:#182332;color:#56F6C9">0B UPLOAD</span><span class="tm-seg" style="background:#F6C887;color:#06090F">EXIT 0</span></div>'
             '</div></div></div>'
         )
 
     # ---- Terminal P01 ----
-    palette_blocks = "".join(
-        f'<i style="display:inline-block;width:26px;height:15px;background:{c}"></i>'
-        for c in ("#FF5F56", "#39FF14", "#FBBF24", "#38BDF8", "#C084FC", "#2DD4BF", "#E6EDF3", "#48566A")
-    )
-    kpis = [
-        ("01", "SESSIONS · 会话总数", f"{data['sessions']:,}", f"日均 {data['sessions_per_day']:.1f} 次 · {data['agent_count']} 平台", "#39FF14", 92),
-        ("02", "MESSAGES · 消息轮次", f"{data['messages']:,}", f"场均 {data['messages_per_session']:.1f} 条往返", "#38BDF8", 86),
-        ("03", "AUTO_EXEC · 工具调用", f"{data['tool_calls']:,}", f"杠杆 {data['tool_per_msg']}× · 省约 {data['saved_work_hours']}h" if data["tool_calls"] > 0 else "pure chat mode", "#FBBF24", 94),
-        ("04", "UPTIME · 活跃天数", f"{data['active_days']:,}<span class='unit'>天</span>", f"出勤 {data['attendance_pct']}% · 连击 {data['streak_n']} 天", "#C084FC", data["attendance_pct"]),
-    ]
-    tm_kpis = "".join(
-        f'<div class="tm-box" style="padding:30px 22px 22px;height:256px;display:flex;flex-direction:column;justify-content:space-between">'
-        f'<span class="tm-box-tag" style="color:{c}">[{num}] {lbl}</span>'
-        f'<div class="tnum" style="font-size:88px;font-weight:900;color:{c};text-shadow:0 0 22px {c}44;line-height:1.02">{val}</div>'
-        f'<div style="font-size:22px;font-weight:800;color:#9BA7B4;font-family:var(--font-sans)">{_esc(sub)}</div>'
-        f'<div class="tm-bar-track" style="height:15px"><div style="height:100%;width:{max(8, pct)}%;background:linear-gradient(90deg,{c}88,{c})"></div></div>'
-        '</div>'
-        for num, lbl, val, sub, c, pct in kpis
-    )
-    tm_tags = "".join(
-        f'<span style="background:rgba(56,189,248,0.12);border:1.5px solid {c};color:{c};padding:10px 18px;border-radius:7px;font-size:22px;font-weight:900;font-family:var(--font-sans)">{_esc(t)}</span>'
-        for t, c in zip(data["tags"], ("#39FF14", "#38BDF8", "#FBBF24", "#C084FC", "#2DD4BF", "#FB7185"))
-    )
-    emblem_html = (
-        f'<img src="{tm_emblem_img}" style="width:224px;height:204px;object-fit:contain;border-radius:8px"/>'
-        if tm_emblem_img
-        else _svg_cyber_hypercube(data["year"])
-    )
-    exp_filled = max(1, min(18, int(round(data["rpg_level"] / 5.5))))
-    exp_bar = "█" * exp_filled + "░" * (18 - exp_filled)
-    sudo_warn = (
-        f'# WARN: 凌晨 {data["latest_night_time"]} 仍在 commit，建议 sudo sleep'
-        if data["latest_night_time"]
-        else '# INFO: 全年未触发深夜告警，作息 daemon 正常'
+    keys = ["sessions", "messages", "tool_calls", "active_days"]
+    counters = "".join(
+        f'<section><header>{key}<span>{label}</span></header>'
+        f'<strong>{_metric(value, loc)}</strong><small>{note}</small></section>'
+        for key, (label, value, note) in zip(keys, _cover_metrics(data))
     )
     p1 = _tm_wrap(
-        1, f" --year {data['year']} --offline --tui", "01:封面总览",
-        '<div class="tm-box glow-g" style="padding:26px 22px 22px;margin-top:8px;display:grid;grid-template-columns:270px 1fr;gap:22px;align-items:center">'
-        '<span class="tm-box-tag g">┌─ fastfetch // AGENT-WRAPPED ─┐</span>'
-        '<div style="background:#080D14;border:1.5px solid #223449;border-radius:12px;padding:16px 12px 16px;text-align:center">'
-        + emblem_html
-        + f'<div style="font-size:21px;font-weight:900;color:#38BDF8;margin:8px 0 12px">LV.{data["rpg_level"]} · RANK {data["rank_code"]}</div>'
-        f'<div style="display:flex;justify-content:center;gap:3px">{palette_blocks}</div>'
-        '</div>'
-        '<div>'
-        '<div style="font-size:24px;font-weight:800;color:#9BA7B4;font-family:var(--font-sans)">全年累计处理 Token 总量 (TOTAL_TOKENS)</div>'
-        f'<div class="tnum" style="font-size:154px;font-weight:900;line-height:0.98;color:#39FF14;text-shadow:0 0 32px rgba(57,255,20,0.42);margin:10px 0 14px">{_esc(_fmt(data["tokens"], loc))}</div>'
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;font-size:21px;font-weight:800;font-family:var(--font-sans)">'
-        f'<div><span style="color:#38BDF8">EXACT:</span> <span class="tnum">{data["tokens"]:,}</span></div>'
-        f'<div><span style="color:#38BDF8">WINDOW:</span> {data["first_mmdd"]}→{data["last_mmdd"]}</div>'
-        f'<div><span style="color:#38BDF8">UPTIME:</span> {data["active_days"]}天 ({data["attendance_pct"]}%)</div>'
-        f'<div><span style="color:#38BDF8">LEVERAGE:</span> <span style="color:#FBBF24">{data["tool_per_msg"]}× exec/msg</span></div>'
-        '</div>'
-        '<div style="margin-top:16px;padding:13px 16px;background:rgba(57,255,20,0.09);border-left:5px solid #39FF14;font-size:24px;font-weight:900;font-family:var(--font-sans);color:#E6EDF3">'
-        f'{_esc(data["analogy_line"])}</div>'
-        '</div></div>'
-        f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px 16px;margin-top:8px">{tm_kpis}</div>'
-        '<div class="tm-box glow-c" style="padding:26px 24px 22px;margin-top:8px;flex:1;display:flex;flex-direction:column;justify-content:space-between">'
-        '<span class="tm-box-tag">┌─ cat ~/.agent_persona.env ─┐</span>'
-        '<div style="display:flex;flex-direction:column;justify-content:space-evenly;flex:1;gap:14px;font-size:24px;font-weight:800">'
-        f'<div><span style="color:#39FF14">$</span> <span style="color:#8B949E">ROLE=</span><span style="color:#E6EDF3;font-family:var(--font-sans)">"{_esc(data["personality"])} :: {_esc(data["loyalty_tag"])}"</span></div>'
-        f'<div><span style="color:#39FF14">$</span> <span style="color:#8B949E">MAIN=</span><span style="color:#39FF14;font-family:var(--font-sans)">"{_esc(data["top_agent"])} ({data["top_agent_pct"]}%) · {_esc(data["heavy_agent"])} ({data["heavy_ratio"]}×)"</span></div>'
-        f'<div><span style="color:#39FF14">$</span> <span style="color:#8B949E">FLOW=</span><span style="color:#38BDF8;font-family:var(--font-sans)">"{_esc(data["chrono_title"])} · 黄金窗 {_esc(data["golden_window"])}"</span></div>'
-        f'<div><span style="color:#39FF14">$</span> <span style="color:#8B949E">SAVED=</span><span style="color:#2DD4BF;font-family:var(--font-sans)">"缓存 {data["cache_pct"]}% 打 {data["cache_pay_fold"]} 折 · 省 ≈ {_esc(data["est_saved_str"])}"</span></div>'
-        f'<div><span style="color:#39FF14">$</span> <span style="color:#8B949E">PEAK=</span><span style="color:#FBBF24;font-family:var(--font-sans)">"最深 {data["max_messages_session"]:,} 轮 · {_esc(_fmt(data["max_tokens_session"], loc))} · 省 {data["saved_work_days"]} 工作日"</span></div>'
-        f'<div><span style="color:#39FF14">$</span> <span style="color:#8B949E">EXP=</span><span style="color:#39FF14">[{exp_bar}]</span> <span style="color:#38BDF8">LV.{data["rpg_level"]}→{min(99, data["rpg_level"] + 1)}</span></div>'
-        f'<div style="color:#C084FC;font-family:var(--font-sans);font-size:23px">{_esc(sudo_warn)}</div>'
-        '</div>'
-        f'<div style="display:flex;flex-wrap:wrap;gap:12px;padding-top:16px;border-top:1px dashed #24354B">{tm_tags}</div>'
-        '</div>'
+        1, f' --year {data["year"]} --offline --tui', "01:封面总览",
+        '<div class="tm-box glow-g tm-signal"><span class="tm-box-tag g">01 / OVERVIEW</span>'
+        + card_art.signal_field()
+        + f'<small>{data["first_mmdd"]}　→　{data["last_mmdd"]}</small>'
+        '<h1>全年累计 Token</h1>'
+        + _hero_value(data, 456)
+        + f'<small>{data["tokens"]:,} Token</small>'
+        f'<p>{_esc(data["analogy_line"])}</p></div>'
+        '<div class="tm-box tm-counts"><span class="tm-box-tag">02 / METRICS</span>'
+        f'{counters}</div>'
+        '<div class="tm-box tm-profile"><span class="tm-box-tag g">03 / persona.env</span>'
+        f'<header>{_esc(data["personality"])}<b>LV.{data["rpg_level"]}　{_esc(data["rank_code"])}</b></header>'
+        f'<div><span>PRIMARY</span>{_esc(data["top_agent"])}　·　会话占比 {data["top_agent_pct"]}%</div>'
+        f'<div><span>PEAK</span>{_esc(data["golden_window"])}</div>'
+        f'<div><span>SAVED</span>命中 {data["cache_pct"]}%　·　约省 {_esc(data["est_saved_str"])}</div></div>'
     )
 
     # ---- Terminal P02 ----
     agents = data["agents"]
     tot_s = sum(a["sessions"] for a in agents) or 1
     max_s = max((a["sessions"] for a in agents), default=1) or 1
-    t_cols = ["#39FF14", "#38BDF8", "#FBBF24", "#C084FC", "#2DD4BF", "#FB7185"]
+    t_cols = ["#56F6C9", "#75CFFF", "#F6C887", "#ABAEFA", "#2DD4BF", "#FB7185"]
     proc_rows = "".join(
         '<div style="display:grid;grid-template-columns:68px 256px 1fr 148px 148px;align-items:center;gap:12px;padding:12px 0;border-bottom:1px dashed #223044">'
         f'<span class="tnum" style="color:#8B949E;font-size:20px">100{i + 1}</span>'
-        f'<div><div style="font-size:26px;font-weight:900;color:{t_cols[i % 6]}">{_esc(item["agent"])}</div><div class="tnum" style="font-size:19.5px;color:#9BA7B4;font-family:var(--font-sans)">{_esc(_fmt(item["tools"], loc))}工具 · {_esc(_fmt(item["messages"], loc))}消息</div></div>'
-        f'<div class="tm-bar-track" style="height:18px"><div style="height:100%;width:{max(6, round(100 * item["sessions"] / max_s, 1))}%;background:linear-gradient(90deg,{t_cols[i % 6]}88,{t_cols[i % 6]})"></div></div>'
-        f'<span class="tnum" style="text-align:right;font-size:22px;font-weight:800;color:#E6EDF3">{item["sessions"]:,} ({int(round(100 * item["sessions"] / tot_s))}%)</span>'
-        f'<span class="tnum" style="text-align:right;font-size:26px;font-weight:900;color:{t_cols[i % 6]}">{_esc(_fmt(item["tokens"], loc))}</span>'
+        f'<div><div style="font-size:26px;font-weight:700;color:{t_cols[i % 6]}">{_esc(item["agent"])}</div><div class="tnum" style="font-size:20px;color:#9BA7B4;font-family:var(--font-sans)">{_esc(_fmt(item["tools"], loc))}工具 · {_esc(_fmt(item["messages"], loc))}消息</div></div>'
+        f'<div class="tm-bar-track" style="height:18px"><div style="height:100%;width:{round(100 * item["sessions"] / max_s, 1)}%;background:linear-gradient(90deg,{t_cols[i % 6]}88,{t_cols[i % 6]})"></div></div>'
+        f'<span class="tnum" style="text-align:right;font-size:22px;font-weight:600;color:#E6EDF3">{item["sessions"]:,} ({int(round(100 * item["sessions"] / tot_s))}%)</span>'
+        f'<span class="tnum" style="text-align:right;font-size:26px;font-weight:700;color:{t_cols[i % 6]}">{_esc(_fmt(item["tokens"], loc))}</span>'
         '</div>'
         for i, item in enumerate(agents[:6])
     )
     mod_lines = "".join(
         f'<div style="display:flex;justify-content:space-between;align-items:center;padding:13px 14px;background:#0C131D;border:1px solid #223044;border-radius:7px">'
-        f'<span style="font-size:21px;font-weight:900;color:{"#39FF14" if i==0 else "#E6EDF3"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="color:#8B949E;margin-right:8px">-rwx</span>{_esc(m)}</span>'
-        f'<span style="font-size:19px;font-weight:900;color:{"#39FF14" if i==0 else "#38BDF8"};margin-left:8px">#0{i + 1}</span></div>'
+        f'<span style="font-size:21px;font-weight:600;color:{"#56F6C9" if i==0 else "#E6EDF3"};white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="color:#8B949E;margin-right:8px">-rwx</span>{_esc(m)}</span>'
+        f'<span style="flex-shrink:0;font-size:20px;font-weight:600;color:{"#56F6C9" if i==0 else "#75CFFF"};margin-left:8px">#0{i + 1}</span></div>'
         for i, m in enumerate(data["top_models"][:4])
     )
     ctopics = data["clean_topics"]
@@ -2286,9 +2082,9 @@ def _build_tm_pages(data: dict[str, Any]) -> list[str]:
     max_tp = max((c for _, c, _ in ctopics), default=1) or 1
     tp_lines = "".join(
         f'<div style="display:grid;grid-template-columns:108px 1fr 72px;align-items:center;gap:12px;font-family:var(--font-sans)">'
-        f'<span style="font-size:23px;font-weight:900;color:{"#8B949E" if is_o else "#E6EDF3"}">{_esc(tl)}</span>'
-        f'<div class="tm-bar-track" style="height:18px"><div style="height:100%;width:{max(6, round(100 * tc / max_tp, 1))}%;background:{"#4B5B6E" if is_o else t_cols[i % 4]}"></div></div>'
-        f'<span class="tnum" style="text-align:right;font-size:22px;font-weight:900;color:{"#8B949E" if is_o else t_cols[i % 4]}">{_fmt_pct(tc, tot_tp)}</span></div>'
+        f'<span style="font-size:23px;font-weight:600;color:{"#8B949E" if is_o else "#E6EDF3"}">{_esc(tl)}</span>'
+        f'<div class="tm-bar-track" style="height:18px"><div style="height:100%;width:{round(100 * tc / max_tp, 1)}%;background:{"#4B5B6E" if is_o else t_cols[i % 4]}"></div></div>'
+        f'<span class="tnum" style="text-align:right;font-size:22px;font-weight:600;color:{"#8B949E" if is_o else t_cols[i % 4]}">{_fmt_pct(tc, tot_tp)}</span></div>'
         for i, (tl, tc, is_o) in enumerate(ctopics)
     )
     tools = data["norm_tools"][:5]
@@ -2297,65 +2093,65 @@ def _build_tm_pages(data: dict[str, Any]) -> list[str]:
     top1_tool_pct = _fmt_pct(tools[0][1], data["tool_calls"]) if tools else "0%"
     tool_lines = "".join(
         f'<div style="display:grid;grid-template-columns:256px 1fr 164px;align-items:center;gap:16px">'
-        f'<span style="font-size:26px;font-weight:900;color:#E6EDF3"><span style="color:#39FF14">$ </span>{_esc(tn)}</span>'
-        f'<div class="tm-bar-track" style="height:20px"><div style="height:100%;width:{max(5, round(100 * tc / max_t, 1))}%;background:{t_cols[i % 5]}"></div></div>'
-        f'<span class="tnum" style="text-align:right;font-size:25px;font-weight:900;color:{t_cols[i % 5]}">{tc:,} 次</span></div>'
+        f'<span class="tool-name" style="font-size:26px;font-weight:700;color:#E6EDF3"><span style="color:#56F6C9">$ </span>{_esc(tn)}</span>'
+        f'<div class="tm-bar-track" style="height:20px"><div style="height:100%;width:{round(100 * tc / max_t, 1)}%;background:{t_cols[i % 5]}"></div></div>'
+        f'<span class="tnum" style="text-align:right;font-size:25px;font-weight:700;color:{t_cols[i % 5]}">{tc:,} 次</span></div>'
         for i, (tn, tc) in enumerate(tools)
     )
     tm_heavy_str = (
-        f'HEAVY: <b style="color:#FBBF24">{_esc(data["heavy_agent"])}</b> ({_esc(data["heavy_tok_per_sess"])}/sess · {data["heavy_ratio"]}×)'
+        f'HEAVY: <b style="color:#F6C887">{_esc(data["heavy_agent"])}</b> ({_esc(data["heavy_tok_per_sess"])}/sess · {data["heavy_ratio"]}×)'
         if data["has_heavy_contrast"]
-        else f'DEEPEST: <b style="color:#FBBF24">{data["max_messages_session"]:,} 轮 · {_esc(_fmt(data["max_tokens_session"], loc))}</b>'
+        else f'DEEPEST: <b style="color:#F6C887">{data["max_messages_session"]:,} 轮 · {_esc(_fmt(data["max_tokens_session"], loc))}</b>'
     )
     p2 = _tm_wrap(
         2, " ps --sort=-sessions --inspect-weapons", "02:阵营兵器",
         '<div class="tm-box glow-g" style="padding:20px 18px 16px;margin-top:8px">'
         '<span class="tm-box-tag g">┌─ htop // AGENT PROCESS TABLE (TOP 6) ─┐</span>'
-        '<div style="display:grid;grid-template-columns:68px 256px 1fr 148px 148px;gap:12px;font-size:19px;font-weight:900;color:#39FF14;background:rgba(57,255,20,0.14);border:1px solid rgba(57,255,20,0.42);padding:7px 10px;border-radius:5px;margin-bottom:4px">'
+        '<div style="display:grid;grid-template-columns:68px 256px 1fr 148px 148px;gap:12px;font-size:20px;font-weight:600;color:#56F6C9;background:rgba(86,246,201,0.14);border:1px solid rgba(86,246,201,0.42);padding:7px 10px;border-radius:5px;margin-bottom:4px">'
         '<span>PID</span><span>AGENT</span><span>LOAD</span><span style="text-align:right">SESS</span><span style="text-align:right">TOKENS</span></div>'
         + proc_rows
-        + f'<div style="display:flex;justify-content:space-between;margin-top:12px;font-size:21px;font-weight:800;font-family:var(--font-sans);color:#9BA7B4">'
-        f'<span>MAIN: <b style="color:#39FF14">{_esc(data["top_agent"])}</b> ({data["top_agent_pct"]}%)</span>'
+        + f'<div style="display:flex;justify-content:space-between;margin-top:12px;font-size:21px;font-weight:600;font-family:var(--font-sans);color:#9BA7B4">'
+        f'<span>MAIN: <b style="color:#56F6C9">{_esc(data["top_agent"])}</b> ({data["top_agent_pct"]}%)</span>'
         f'<span>{tm_heavy_str}</span></div>'
         '</div>'
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:6px">'
+        '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:6px">'
         f'<div class="tm-box" style="padding:22px 16px 16px;display:flex;flex-direction:column;gap:12px"><span class="tm-box-tag">┌─ ls -la /models ─┐</span><div style="display:flex;flex-direction:column;gap:11px">{mod_lines}</div></div>'
         '<div class="tm-box" style="padding:22px 16px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:14px">'
         f'<span class="tm-box-tag m">┌─ cat topics.dna ─┐</span>'
         f'<div style="display:flex;flex-direction:column;gap:16px">{tp_lines}</div>'
-        '<div style="background:#080D14;border:1px solid #223044;border-radius:8px;padding:12px 14px;font-size:19.5px;font-weight:800;display:flex;justify-content:space-between">'
-        f'<span style="color:#9BA7B4">MAX: <b style="color:#FBBF24">{data["max_messages_session"]:,} 轮</b></span>'
-        f'<span style="color:#38BDF8">PEAK: <b style="color:#39FF14">{_esc(_fmt(data["max_tokens_session"], loc))}</b></span></div>'
+        '<div style="background:#080D14;border:1px solid #223044;border-radius:8px;padding:12px 14px;font-size:20px;font-weight:800;display:flex;justify-content:space-between">'
+        f'<span style="color:#9BA7B4">MAX: <b style="color:#F6C887">{data["max_messages_session"]:,} 轮</b></span>'
+        f'<span style="color:#75CFFF">PEAK: <b style="color:#56F6C9">{_esc(_fmt(data["max_tokens_session"], loc))}</b></span></div>'
         '</div></div>'
         '<div class="tm-box glow-c" style="padding:24px 20px 18px;margin-top:6px;flex:1;display:flex;flex-direction:column;justify-content:space-between">'
         f'<span class="tm-box-tag y">┌─ history | top 5 tools (SHELL {data["shell_share_pct"]}%) ─┐</span>'
         f'<div style="display:flex;flex-direction:column;justify-content:space-evenly;flex:1;margin:8px 0">{tool_lines}</div>'
-        '<div style="border-top:1px dashed #24354B;padding-top:12px;display:flex;justify-content:space-between;align-items:baseline;font-size:21px;font-weight:800">'
-        f'<span style="color:#38BDF8">TOTAL = <b style="color:#39FF14">{data["tool_calls"]:,}</b> ({_esc(_fmt(data["tool_calls"], loc))})</span>'
-        f'<span style="color:#9BA7B4">TOP1 = <b style="color:#FBBF24">{_esc(top1_tool_name)} ({top1_tool_pct})</b> · {data["tools_per_session"]:.1f}/sess</span>'
+        '<div style="border-top:1px dashed #24354B;padding-top:12px;display:flex;justify-content:space-between;align-items:baseline;font-size:21px;font-weight:600">'
+        f'<span style="color:#75CFFF">TOTAL = <b style="color:#56F6C9">{data["tool_calls"]:,}</b> ({_esc(_fmt(data["tool_calls"], loc))})</span>'
+        f'<span style="color:#9BA7B4">TOP1 = <b style="color:#F6C887"><span class="tool-name tm-summary-tool">{_esc(top1_tool_name)}</span> ({top1_tool_pct})</b> · {data["tools_per_session"]:.1f}/sess</span>'
         '</div></div>'
     )
 
     # ---- Terminal P03 ----
-    tm_heat = ["#141D28", "#0E4429", "#006D32", "#26A641", "#39D353"]
+    tm_heat = ["#141D28", "#15463F", "#137565", "#23B594", "#56F6C9"]
     tm_sidecar = [
-        ("MAX_STREAK", f"{data['streak_n']}d", f"占比 {data['streak_share_pct']}%", "#39FF14"),
-        ("ATTENDANCE", f"{data['attendance_pct']}%", f"日均 {data['sessions_per_day']:.1f}", "#38BDF8"),
-        ("WEEKEND", f"{data['weekend_pct']}%", f"{data['peak_weekday_zh']}最忙", "#C084FC"),
+        ("MAX_STREAK", f"{data['streak_n']}d", f"占比 {data['streak_share_pct']}%", "#56F6C9"),
+        ("ATTENDANCE", f"{data['attendance_pct']}%", f"日均 {data['sessions_per_day']:.1f}", "#75CFFF"),
+        ("WEEKEND", f"{data['weekend_pct']}%", f"{data['peak_weekday_zh']}最忙", "#ABAEFA"),
     ]
     peak_m = data["peak_month"] or 1
     mpeak = data["peak_month_cnt"]
     df_parts = [
-        ("/cache", "缓存命中", data["cached_tokens"], "#39FF14"),
-        ("/input", "原始输入", data["input_tokens"], "#38BDF8"),
-        ("/output", "模型输出", data["output_tokens"], "#C084FC"),
-        ("/reason", "深度推理", data["reasoning_tokens"], "#FBBF24"),
+        ("/cache", "缓存命中", data["cached_tokens"], "#56F6C9"),
+        ("/input", "原始输入", data["input_tokens"], "#75CFFF"),
+        ("/output", "模型输出", data["output_tokens"], "#ABAEFA"),
+        ("/reason", "深度推理", data["reasoning_tokens"], "#F6C887"),
     ]
     df_rows = "".join(
         f'<div style="display:grid;grid-template-columns:316px 1fr 154px;align-items:center;gap:14px">'
-        f'<span style="font-size:23px;font-weight:900;white-space:nowrap"><span style="color:{c}">{mnt}</span> <span style="color:#9BA7B4;font-family:var(--font-sans)">{lbl} ({_fmt_pct(v, data["tok_sum"])})</span></span>'
+        f'<span style="font-size:23px;font-weight:600;white-space:nowrap"><span style="color:{c}">{mnt}</span> <span style="color:#9BA7B4;font-family:var(--font-sans)">{lbl} ({_fmt_pct(v, data["tok_sum"])})</span></span>'
         f'<div class="tm-bar-track" style="height:20px"><div style="height:100%;width:{max(3, round(100 * v / data["tok_sum"], 1))}%;background:{c}"></div></div>'
-        f'<span class="tnum" style="text-align:right;color:{c};font-size:26px;font-weight:900">{_esc(_fmt(v, loc))}</span></div>'
+        f'<span class="tnum" style="text-align:right;color:{c};font-size:26px;font-weight:700">{_esc(_fmt(v, loc))}</span></div>'
         for mnt, lbl, v, c in df_parts
     )
     night_daemon = f"深夜 {data['night_pct']}%" if data["latest_night_time"] else "零深夜告警"
@@ -2363,17 +2159,17 @@ def _build_tm_pages(data: dict[str, Any]) -> list[str]:
         3, " rhythm --tz=local --spike-detect --df", "03:节奏效率",
         '<div class="tm-box glow-c" style="padding:20px 20px 16px;margin-top:6px;display:grid;grid-template-columns:1.05fr 0.98fr 0.97fr;gap:14px;align-items:center">'
         '<span class="tm-box-tag">┌─ btop // CIRCADIAN & SPIKE ─┐</span>'
-        f'<div><div style="font-size:20px;color:#38BDF8;font-weight:900">{_esc(data["chrono_title"])} · {_esc(data["golden_window"])}</div>'
-        f'<div class="tnum" style="font-size:102px;font-weight:900;line-height:1.0;color:#39FF14;text-shadow:0 0 26px rgba(57,255,20,0.35);margin:4px 0">{data["peak_hour"]:02d}:00</div>'
-        f'<div style="font-size:21px;font-weight:900;color:#FBBF24;font-family:var(--font-sans)">峰值时区 · {data["peak_weekday_zh"]}最忙</div></div>'
+        f'<div><div style="font-size:20px;color:#75CFFF;font-weight:900">{_esc(data["chrono_title"])} · {_esc(data["golden_window"])}</div>'
+        f'<div class="tnum" style="font-size:102px;font-weight:900;line-height:1.0;color:#56F6C9;text-shadow:0 0 26px rgba(86,246,201,0.35);margin:4px 0">{data["peak_hour"]:02d}:00</div>'
+        f'<div style="font-size:21px;font-weight:600;color:#F6C887;font-family:var(--font-sans)">峰值时区 · {data["peak_weekday_zh"]}最忙</div></div>'
         '<div style="background:#080D14;border:1px solid rgba(251,191,36,0.48);border-radius:10px;padding:14px 16px">'
-        '<div style="font-size:19px;color:#FBBF24;font-weight:900">[SPIKE_ALERT]</div>'
+        '<div style="font-size:19px;color:#F6C887;font-weight:900">[SPIKE_ALERT]</div>'
         f'<div class="tnum" style="font-size:58px;font-weight:900;line-height:1.06;color:#E6EDF3;margin:4px 0">{data["max_daily"]:,}<span class="unit">次</span></div>'
-        f'<div class="tnum" style="font-size:20px;font-weight:800;color:#39FF14">{_esc(data["busiest_mmdd"])} · {data["busiest_mult"]}× 常态</div></div>'
+        f'<div class="tnum" style="font-size:20px;font-weight:600;color:#56F6C9">{_esc(data["busiest_mmdd"])} · {data["busiest_mult"]}× 常态</div></div>'
         '<div style="background:#080D14;border:1px solid rgba(192,132,252,0.48);border-radius:10px;padding:14px 16px">'
-        '<div style="font-size:19px;color:#C084FC;font-weight:900">[NIGHT_DAEMON]</div>'
+        '<div style="font-size:19px;color:#ABAEFA;font-weight:900">[NIGHT_DAEMON]</div>'
         f'<div class="tnum" style="font-size:50px;font-weight:900;line-height:1.12;color:#E6EDF3;margin:6px 0 4px">{_esc(data["latest_night_time"] or "00:00")}</div>'
-        f'<div style="font-size:20px;font-weight:800;color:#38BDF8;font-family:var(--font-sans)">最晚守夜 · {_esc(night_daemon)}</div></div>'
+        f'<div style="font-size:20px;font-weight:600;color:#75CFFF;font-family:var(--font-sans)">最晚守夜 · {_esc(night_daemon)}</div></div>'
         '</div>'
         '<div class="tm-box glow-g" style="padding:18px 16px 12px;margin-top:4px">'
         f'<span class="tm-box-tag g">┌─ DAILY HEATMAP // {data["first_mmdd"]} → {data["last_mmdd"]} ({data["active_days"]}d) ─┐</span>'
@@ -2381,11 +2177,11 @@ def _build_tm_pages(data: dict[str, Any]) -> list[str]:
         + '</div>'
         '<div class="tm-box" style="padding:18px 16px 10px;height:282px;display:flex;flex-direction:column;margin-top:4px">'
         f'<span class="tm-box-tag">┌─ MONTHLY ({peak_m}月 {mpeak}次 · 占 {data["peak_month_share_pct"]}%) ─┐</span>'
-        f'<div style="flex:1;min-height:0">{_svg_monthly_trend_wide(data["monthly"], "#39FF14", "#1F6FEB", "#38BDF8", "#9BA7B4", radius=4)}</div></div>'
+        f'<div style="flex:1;min-height:0">{_svg_monthly_trend_wide(data["monthly"], "#56F6C9", "#1F6FEB", "#9BA7B4", radius=4)}</div></div>'
         '<div style="display:grid;grid-template-columns:1.08fr 0.92fr;gap:14px;height:366px;margin-top:4px">'
         '<div class="tm-box" style="padding:18px 14px 10px;display:flex;flex-direction:column">'
         f'<span class="tm-box-tag m">┌─ WEEKDAY ({data["peak_weekday_zh"]} · 周末 {data["weekend_pct"]}%) ─┐</span>'
-        f'<div style="flex:1;min-height:0">{_svg_weekday_bars(data["weekdays"], "#C084FC", "#24354B", "#9BA7B4", radius=4)}</div></div>'
+        f'<div style="flex:1;min-height:0">{_svg_weekday_bars(data["weekdays"], "#ABAEFA", "#24354B", "#9BA7B4", radius=4)}</div></div>'
         '<div class="tm-box" style="padding:16px 14px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center">'
         '<span class="tm-box-tag g">┌─ 24H OSCILLOSCOPE ─┐</span>'
         f'<div style="width:308px;height:308px;margin-top:6px">{_svg_polar_clock(data["hourly"], data["peak_hour"], "terminal")}</div></div>'
@@ -2393,21 +2189,21 @@ def _build_tm_pages(data: dict[str, Any]) -> list[str]:
         '<div class="tm-box glow-g" style="padding:20px 20px 16px;margin-top:4px;flex:1;display:flex;flex-direction:column;justify-content:space-between">'
         f'<span class="tm-box-tag y">┌─ df -h /tokens (DISCOUNT {data["cache_discount_pct"]}%) ─┐</span>'
         f'<div style="display:flex;flex-direction:column;justify-content:space-evenly;flex:1;margin:8px 0">{df_rows}</div>'
-        f'<div style="border-top:1px dashed #24354B;padding-top:11px;display:flex;justify-content:space-between;font-size:21px;font-weight:900">'
-        f'<span style="color:#9BA7B4">CACHE_SAVED ≈ <b style="color:#39FF14">{_esc(data["est_saved_str"])}</b></span>'
-        f'<span style="color:#FBBF24">PAY_RATE = 折合打 {data["cache_pay_fold"]} 折</span></div>'
+        f'<div style="border-top:1px dashed #24354B;padding-top:11px;display:flex;justify-content:space-between;font-size:21px;font-weight:600">'
+        f'<span style="color:#9BA7B4">CACHE_SAVED ≈ <b style="color:#56F6C9">{_esc(data["est_saved_str"])}</b></span>'
+        f'<span style="color:#F6C887">PAY_RATE = 折合打 {data["cache_pay_fold"]} 折</span></div>'
         '</div>'
     )
 
-    # ---- Terminal P04 (ZERO black void, big 20-34px readable typography!) ----
-    tm_bcols = ["#39FF14", "#38BDF8", "#FBBF24", "#C084FC", "#2DD4BF", "#FB7185"]
+    # ---- Terminal P04 ----
+    tm_bcols = ["#56F6C9", "#75CFFF"] * 3
     tm_badges = "".join(
         f'<div style="background:#080D14;border:1px solid #24354B;border-left:6px solid {tm_bcols[i]};border-radius:9px;padding:15px 16px;display:flex;flex-direction:column;justify-content:center;gap:6px">'
         f'<div style="display:flex;align-items:center;justify-content:space-between">'
-        f'<span style="color:{tm_bcols[i]};font-size:20px;font-weight:900">[{_esc(bt)}]</span>'
-        f'<span style="color:#5B6B7E;font-size:18px;font-weight:800">[0{i + 1}]</span></div>'
+        f'<span style="color:{tm_bcols[i]};font-size:20px;font-weight:600">[{_esc(bt)}]</span>'
+        f'<span style="color:#5B6B7E;font-size:20px;font-weight:600">[0{i + 1}]</span></div>'
         f'<div class="tnum" style="font-size:31px;font-weight:900;color:#E6EDF3;font-family:var(--font-sans);line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(bval)}</div>'
-        f'<div style="font-size:19.5px;font-weight:700;color:#9BA7B4;font-family:var(--font-sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(bsub)}</div></div>'
+        f'<div style="font-size:20px;font-weight:700;color:#9BA7B4;font-family:var(--font-sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{_esc(bsub)}</div></div>'
         for i, (_, bt, bval, bsub) in enumerate(data["theme_badges"]["Terminal"])
     )
     sha_hex = f"{abs(hash((data['tokens'], data['sessions'], data['year']))):016x}"
@@ -2416,21 +2212,21 @@ def _build_tm_pages(data: dict[str, Any]) -> list[str]:
         '<div class="tm-box glow-g" style="padding:20px 24px 18px;margin-top:6px;display:flex;justify-content:space-between;align-items:center">'
         '<span class="tm-box-tag g">┌─ USER_SIGNATURE // ANNUAL PROFILE ─┐</span>'
         '<div style="max-width:655px;font-family:var(--font-sans)">'
-        f'<div style="font-size:21px;font-weight:900;color:#38BDF8;font-family:var(--font-mono)">ROLE_CLASS :: LV.{data["rpg_level"]} · {data["year"]} · {_esc(data["loyalty_tag"])}</div>'
+        f'<div style="font-size:21px;font-weight:600;color:#75CFFF;font-family:var(--font-mono)">ROLE_CLASS :: LV.{data["rpg_level"]} · {data["year"]} · {_esc(data["loyalty_tag"])}</div>'
         f'<div style="font-size:62px;font-weight:900;color:#E6EDF3;line-height:1.08;margin:8px 0">{_esc(data["personality"])}</div>'
-        f'<div style="font-size:24px;font-weight:800;color:#39FF14">{_esc(data["analogy_line"])}</div>'
+        f'<div style="font-size:24px;font-weight:600;color:#56F6C9">{_esc(data["analogy_line"])}</div>'
         '</div>'
-        '<div style="width:232px;background:#080E15;border:2px solid #39FF14;border-radius:14px;padding:14px 16px;text-align:center;box-shadow:0 0 26px rgba(57,255,20,0.24)">'
-        '<div style="font-size:18px;font-weight:900;color:#38BDF8">SYSTEM RANK</div>'
-        f'<div class="tnum" style="font-size:78px;font-weight:900;line-height:1.0;color:#39FF14;text-shadow:0 0 20px rgba(57,255,20,0.5);margin:5px 0">{_esc(data["rank_code"])}</div>'
-        f'<div style="font-size:20px;font-weight:900;color:#E6EDF3;font-family:var(--font-sans)">{_esc(data["rank_title"])}</div>'
-        f'<div class="tm-bar-track" style="height:10px;margin-top:8px"><div style="height:100%;width:{data["radar_avg"]}%;background:linear-gradient(90deg,#38BDF8,#39FF14)"></div></div>'
+        '<div style="width:232px;background:#080E15;border:2px solid #56F6C9;border-radius:14px;padding:14px 16px;text-align:center;box-shadow:0 0 26px rgba(86,246,201,0.24)">'
+        '<div style="font-size:20px;font-weight:600;color:#75CFFF">SYSTEM RANK</div>'
+        f'<div class="tnum" style="font-size:78px;font-weight:900;line-height:1.0;color:#56F6C9;text-shadow:0 0 20px rgba(86,246,201,0.5);margin:5px 0">{_esc(data["rank_code"])}</div>'
+        f'<div style="font-size:20px;font-weight:600;color:#E6EDF3;font-family:var(--font-sans)">{_esc(data["rank_title"])}</div>'
+        f'<div class="tm-bar-track" style="height:10px;margin-top:8px"><div style="height:100%;width:{data["radar_avg"]}%;background:linear-gradient(90deg,#75CFFF,#56F6C9)"></div></div>'
         '</div></div>'
         '<div class="tm-box" style="padding:20px 20px 16px;height:422px;display:flex;flex-direction:column;margin-top:4px">'
         f'<span class="tm-box-tag">┌─ RADAR & 5-AXIS BENCHMARK // AVG {data["radar_avg"]}/100 ─┐</span>'
         '<div style="display:grid;grid-template-columns:442px 1fr;gap:24px;align-items:center;flex:1;min-height:0">'
-        f'<div style="height:344px">{_svg_radar(data["radar_axes"], "#39FF14", "#39FF14", "#38BDF8", "#304258", "#E6EDF3", "#38BDF8")}</div>'
-        f'{_render_radar_axis_bars(data["radar_axes"], ["#39FF14", "#38BDF8", "#FBBF24", "#C084FC", "#2DD4BF"], "#182332", "#E6EDF3", radius=3)}'
+        f'<div style="height:344px">{_svg_radar(data["radar_axes"], "#56F6C9", "#56F6C9", "#75CFFF", "#304258", "#E6EDF3", "#75CFFF")}</div>'
+        f'{_render_radar_axis_bars(data["radar_axes"], ["#56F6C9"], "#182332", "#E6EDF3", radius=3)}'
         '</div></div>'
         # Natural height 2x3 badges -> ZERO clipping & balanced breathing room
         '<div class="tm-box" style="padding:20px 18px 16px;display:flex;flex-direction:column;gap:10px;margin-top:4px">'
@@ -2440,22 +2236,22 @@ def _build_tm_pages(data: dict[str, Any]) -> list[str]:
         '<div class="tm-box glow-c" style="padding:22px 22px 18px;margin-top:4px;flex:1;display:flex;justify-content:space-between;align-items:center;gap:20px">'
         '<span class="tm-box-tag g">┌─ gpg --verify && sha256sum privacy.manifest ─┐</span>'
         '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:18px">'
-        '<div style="background:#080D14;border-left:5px solid #39FF14;padding:16px 18px;border-radius:0 10px 10px 0">'
-        '<div style="font-size:19px;color:#38BDF8;font-weight:900;margin-bottom:8px">$ echo "$ANNUAL_VERDICT"</div>'
-        f'<div style="font-size:24px;font-weight:900;color:#E6EDF3;font-family:var(--font-sans);line-height:1.54">{_esc(data["quotes"]["Terminal"])}</div>'
+        '<div style="background:#080D14;border-left:5px solid #56F6C9;padding:16px 18px;border-radius:0 10px 10px 0">'
+        '<div style="font-size:19px;color:#75CFFF;font-weight:900;margin-bottom:8px">$ echo "$ANNUAL_VERDICT"</div>'
+        f'<div style="text-wrap:balance;font-size:24px;font-weight:600;color:#E6EDF3;font-family:var(--font-sans);line-height:1.54">{_esc(data["quotes"]["Terminal"])}</div>'
         '</div>'
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;font-size:21px;font-weight:900;color:#9BA7B4">'
-        f'<span>TOKENS=<b style="color:#39FF14">{_esc(_fmt(data["tokens"], loc))}</b></span>'
-        f'<span>SESS=<b style="color:#38BDF8">{data["sessions"]:,}</b></span>'
-        f'<span>TOOLS=<b style="color:#FBBF24">{_esc(_fmt(data["tool_calls"], loc))}</b></span>'
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;font-size:21px;font-weight:600;color:#9BA7B4">'
+        f'<span>TOKENS=<b style="color:#56F6C9">{_esc(_fmt(data["tokens"], loc))}</b></span>'
+        f'<span>SESS=<b style="color:#75CFFF">{data["sessions"]:,}</b></span>'
+        f'<span>TOOLS=<b style="color:#F6C887">{_esc(_fmt(data["tool_calls"], loc))}</b></span>'
         f'<span>SAVED=<b style="color:#2DD4BF">≈{_esc(data["est_saved_str"])}</b></span></div>'
-        '<div style="font-size:19.5px;line-height:1.62;font-weight:800;border-top:1px dashed #24354B;padding-top:12px">'
-        '<div><span style="color:#39FF14">[PASS]</span> READ_ONLY=1 · OFFLINE=1 · UPLOAD=<b style="color:#39FF14">0B</b></div>'
-        f'<div style="color:#9BA7B4">SHA256: <span style="color:#38BDF8">{sha_hex}</span> [<span style="color:#39FF14">OK</span>]</div>'
+        '<div style="font-size:20px;line-height:1.62;font-weight:800;border-top:1px dashed #24354B;padding-top:12px">'
+        '<div><span style="color:#56F6C9">[PASS]</span> READ_ONLY=1 · OFFLINE=1 · UPLOAD=<b style="color:#56F6C9">0B</b></div>'
+        f'<div style="color:#9BA7B4">SHA256: <span style="color:#75CFFF">{sha_hex}</span> [<span style="color:#56F6C9">OK</span>]</div>'
         '</div></div>'
         '<div style="display:flex;flex-direction:column;align-items:center;gap:12px;background:#070B11;border:1.5px solid #263549;padding:18px;border-radius:12px;flex-shrink:0">'
-        f'{_svg_datamatrix(data["tokens"] + data["sessions"], 164, "#39FF14")}'
-        f'<span style="font-size:19px;color:#38BDF8;font-weight:900">VERIFIED {data["year"]}</span></div>'
+        f'{_svg_datamatrix(data["tokens"] + data["sessions"], 164, "#56F6C9")}'
+        f'<span style="font-size:19px;color:#75CFFF;font-weight:900">VERIFIED {data["year"]}</span></div>'
         '</div>'
     )
     return [p1, p2, p3, p4]
@@ -2544,11 +2340,15 @@ def _render_single_via_browser_cli(html_doc: str, target_path: Path, browser_bin
         with tempfile.TemporaryDirectory() as tmp:
             html_f = Path(tmp) / "card.html"
             raw_png = Path(tmp) / "raw.png"
+            profile_dir = Path(tmp) / "profile"
             html_f.write_text(html_doc, encoding="utf-8")
             cmd = [
                 browser_bin,
                 "--headless=new",
                 "--disable-gpu",
+                "--no-first-run",
+                "--no-default-browser-check",
+                f"--user-data-dir={profile_dir}",
                 "--hide-scrollbars",
                 "--force-device-scale-factor=2",
                 f"--window-size={W},{H}",
@@ -2605,8 +2405,10 @@ def export_html_card_series(
     if not rendered:
         browser_bin = _find_chromium_binary()
         if browser_bin:
+            from concurrent.futures import ThreadPoolExecutor
+
             data = _enrich_data(report)
-            ok_all = True
+            jobs: list[tuple[str, Path]] = []
             for theme in themes:
                 pages = (
                     _build_ed_pages(data)
@@ -2618,12 +2420,10 @@ def export_html_card_series(
                         f'<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"/><style>{BASE_CSS}'
                         f'body{{margin:0;padding:0;overflow:hidden;}}</style></head><body>{GLOBAL_SVG_DEFS}{page_html}</body></html>'
                     )
-                    if not _render_single_via_browser_cli(single_doc, target_path, browser_bin):
-                        ok_all = False
-                        break
-                if not ok_all:
-                    break
-            rendered = ok_all
+                    jobs.append((single_doc, target_path))
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                results = list(pool.map(lambda job: _render_single_via_browser_cli(job[0], job[1], browser_bin), jobs))
+            rendered = all(results)
 
     if not rendered:
         return pil_series.export_all_card_series(report, out, stem=stem, themes=themes)

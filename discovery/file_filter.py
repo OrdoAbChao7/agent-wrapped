@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 SUPPORTED_EXTENSIONS = {
@@ -126,7 +127,6 @@ IGNORED_COMPONENTS = {
     "temp",
     "tmp",
     "crashpad",
-    "logs",
     "blob_storage",
     "extensions",
     "bin",
@@ -158,26 +158,100 @@ DISCOVERY_HINTS = (
 )
 
 
+_WORD_SPLIT_RE = re.compile(r"[^a-z0-9]+")
+_CAMEL_SPLIT_RE = re.compile(r"([a-z0-9])([A-Z])")
+
+# Multi-character / compound markers that can safely match as substrings
+_COMPOUND_SENSITIVE_MARKERS = (
+    "api_key",
+    "api-key",
+    "apikey",
+    "private_key",
+    "privatekey",
+    "private-key",
+    "id_rsa",
+    "id_ed25519",
+    "id_ecdsa",
+    "known_hosts",
+    "authorized_keys",
+    "login data",
+    "web data",
+    "local state",
+    "auth.json",
+    "auth_token",
+)
+
+# Single-word markers matched on word boundaries (camelCase + separator aware),
+# blocking `oauth_token.json` / `accessToken.json` / `my_secrets` while allowing `tokenizer` / `cookiecutter`.
+_WORD_SENSITIVE_MARKERS = {
+    "password",
+    "passwords",
+    "passwd",
+    "credential",
+    "credentials",
+    "secret",
+    "secrets",
+    "token",
+    "tokens",
+    "cookie",
+    "cookies",
+    "keychain",
+    "keychains",
+    "keystore",
+}
+
+
+def _segment_has_sensitive_marker(segment: str) -> bool:
+    low = segment.lower()
+    if low == ".env" or low.startswith(".env.") or low.endswith(".env"):
+        return True
+    if any(marker in low for marker in _COMPOUND_SENSITIVE_MARKERS):
+        return True
+    camel_split = _CAMEL_SPLIT_RE.sub(r"\1_\2", segment).lower()
+    tokens = set(_WORD_SPLIT_RE.split(camel_split))
+    return bool(tokens & _WORD_SENSITIVE_MARKERS)
+
+
+def _is_encoded_agent_project_slug(lowered_parts: list[str], idx: int) -> bool:
+    """Recognize Claude Code (`projects/<encoded-cwd>`) and Pi Agent (`sessions/--encoded-cwd--`) slug dirs."""
+    if idx <= 0 or idx >= len(lowered_parts):
+        return False
+    parent = lowered_parts[idx - 1]
+    part = lowered_parts[idx]
+    # Claude Code encodes CWD as `-Users-alice-repo` (POSIX) or `C--Users-alice-repo` (Windows)
+    if parent == "projects" and (part.startswith("-") or (len(part) >= 3 and part[0].isalpha() and part[1:3] == "--")):
+        return True
+    # Pi Agent encodes CWD as `--Users-alice-repo--` or `--C-Users-alice-repo--`
+    if parent == "sessions" and part.startswith("--") and part.endswith("--") and len(part) > 4:
+        return True
+    return False
+
+
 def is_sensitive(path: Path) -> bool:
     """Strictly path- and filename-based privacy check. Never reads file contents."""
     suffix = path.suffix.lower()
     if suffix in SENSITIVE_EXTENSIONS:
         return True
-    lowered_parts = [part.lower() for part in path.parts]
-    name = path.name.lower()
+    raw_parts = list(path.parts)
+    lowered_parts = [part.lower() for part in raw_parts]
 
-    # Exact sensitive directory match
+    # Exact sensitive directory match (applies to every path segment)
     for part in lowered_parts:
         if part in SENSITIVE_DIRS:
             return True
 
-    # Special case: allow known safe filenames like token_usage_fixture.jsonl only if not a credential file?
-    # No: rule explicitly says skip files containing token, secret, credential, password, private_key!
-    for part in lowered_parts:
-        if any(marker in part for marker in SENSITIVE_MARKERS):
+    # Check every path segment with camelCase/word-boundary sensitive marker detection,
+    # exempting only encoded project-slug dirs under Claude Code (`projects/<slug>`) and Pi Agent (`sessions/--<slug>--`).
+    last_idx = len(raw_parts) - 1
+    for idx, raw_part in enumerate(raw_parts):
+        if idx == last_idx:
+            is_slug_dir = last_idx > 0 and _is_encoded_agent_project_slug(lowered_parts, last_idx) and (not suffix or path.is_dir())
+            if is_slug_dir:
+                continue
+        elif _is_encoded_agent_project_slug(lowered_parts, idx):
+            continue
+        if _segment_has_sensitive_marker(raw_part):
             return True
-    if any(marker in name for marker in SENSITIVE_MARKERS):
-        return True
     return False
 
 
@@ -185,7 +259,7 @@ def is_ignored_dir(dir_name: str) -> bool:
     low = dir_name.lower()
     if low in IGNORED_COMPONENTS or low in SENSITIVE_DIRS:
         return True
-    return any(marker in low for marker in SENSITIVE_MARKERS)
+    return _segment_has_sensitive_marker(low)
 
 
 def is_within_root(path: Path, root: Path) -> bool:

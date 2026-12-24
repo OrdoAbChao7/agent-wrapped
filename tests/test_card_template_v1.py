@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from datetime import datetime
+from hashlib import sha256
+import re
 
 from analysis.statistics import build_report
 from reports.html_card_renderer import (
@@ -52,7 +54,8 @@ def _sample_report() -> dict:
                 "input_text": "架构设计",
                 "project_name": "agent-wrapped",
             },
-        ]
+        ],
+        year=2026,
     )
 
 
@@ -88,3 +91,24 @@ def test_card_template_v1_html_contract():
     assert "url('http://" not in html_doc
     assert "词元" not in html_doc
     assert "Token" in html_doc
+
+
+def test_approved_card_layouts():
+    # Fixed sample keeps data-driven chart geometry stable. Exclude text nodes
+    # so copy edits don't require accepting a new visual baseline.
+    approved = {
+        "Editorial": "e06acb25eb3cbe87430ff3ee2dc9bd34654292edfb206297f53c330b54a9ee6c",
+        "Receipt": "a8860e096f61d9d61f67ef504c0105d743d19596bbeb7a8f29b7e9596355cff4",
+        "BentoLight": "db1fe7525a122c18dccee5ad29588526455dfef313abca48285a8f87f59de9fd",
+        "Terminal": "a532a23933ac547dea9bdccdf0042873ab2a2ac990457a0dce4201fd074b15d8",
+    }
+    report = _sample_report()
+    for theme in THEMES:
+        doc = build_deck_html(report, themes=(theme,))
+        _, _, styled = doc.partition("<style>")
+        styles, body = styled.split("<body>", 1)
+        layout = styles + re.sub(r">[^<]+<", "><", body)
+        assert sha256(layout.encode()).hexdigest() == approved[theme], (
+            f"{theme} layout changed. Check CSS, markup, SVG and embedded assets "
+            "against the approved design before changing the baseline."
+        )

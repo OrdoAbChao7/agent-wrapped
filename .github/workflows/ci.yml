@@ -43,3 +43,19 @@ jobs:
 
       - name: Run 4D migration & recognition evaluation suite
         run: python cli.py eval
+
+      - name: Smoke-test non-editable wheel install outside repo (fake HOME, 8 agents, 16 cards)
+        shell: bash
+        run: |
+          VENV_DIR="${RUNNER_TEMP}/aw-packaged-venv"
+          python -m venv "${VENV_DIR}"
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            VENV_PY="${VENV_DIR}/Scripts/python.exe"
+            VENV_EXE="${VENV_DIR}/Scripts/agent-wrapped.exe"
+          else
+            VENV_PY="${VENV_DIR}/bin/python"
+            VENV_EXE="${VENV_DIR}/bin/agent-wrapped"
+          fi
+          "${VENV_PY}" -m pip install --upgrade pip
+          "${VENV_PY}" -m pip install .
+          "${VENV_PY}" evals/smoke_packaged_install.py --exe "${VENV_EXE}"

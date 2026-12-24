@@ -217,7 +217,7 @@ def cmd_wrap(args: argparse.Namespace) -> int:
 
         cards_dir = out_dir / "cards"
         if not args.no_cards:
-            print("\n正在生成 3 套风格 × 4 页中文 4:5 分享卡片…", flush=True)
+            print("\n正在生成 4 套风格 × 4 页中文分享卡片…", flush=True)
             cards = export_share_card_series(db, cards_dir, start_date=args.start, end_date=args.end)
             card_cnt = sum(len(v) for v in cards.values())
             print(f"已完成！共导出 {card_cnt} 张卡片 + 全览图 + JSON/CSV/Markdown -> {out_dir.resolve()}")

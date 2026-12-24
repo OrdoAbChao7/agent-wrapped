@@ -31,17 +31,32 @@ class GitHubCopilotAdapter(BaseAdapter):
 
     def data_dirs(self) -> list[Path]:
         home = Path.home()
+        dirs: list[Path] = []
+        copilot_home = os.environ.get("COPILOT_HOME", "").strip()
+        if copilot_home:
+            dirs.append(Path(copilot_home).expanduser())
+        dirs.append(home / ".copilot")
+
         bases: list[Path] = []
+        for env_key in ("VSCODE_USER_DATA_DIR", "VSCODE_APPDATA"):
+            custom = os.environ.get(env_key, "").strip()
+            if custom:
+                cbase = Path(custom).expanduser()
+                bases.extend([cbase / "User", cbase])
+
+        app_names = ("Code", "Code - Insiders", "VSCodium", "Code - OSS")
         if sys.platform.startswith("win"):
             appdata = Path(os.environ.get("APPDATA", home / "AppData/Roaming"))
-            bases = [appdata / "Code" / "User", appdata / "Code - Insiders" / "User"]
+            bases.extend(appdata / name / "User" for name in app_names)
         elif sys.platform == "darwin":
             sup = home / "Library" / "Application Support"
-            bases = [sup / "Code" / "User", sup / "Code - Insiders" / "User"]
+            bases.extend(sup / name / "User" for name in app_names)
         else:
-            bases = [home / ".config" / "Code" / "User", home / ".config" / "Code - Insiders" / "User"]
+            xdg_cfg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+            if xdg_cfg:
+                bases.extend(Path(xdg_cfg).expanduser() / name / "User" for name in app_names)
+            bases.extend(home / ".config" / name / "User" for name in app_names)
 
-        dirs: list[Path] = [home / ".copilot"]
         for base in bases:
             dirs.append(base / "workspaceStorage")
             dirs.append(base / "globalStorage" / "emptyWindowChatSessions")
@@ -51,11 +66,11 @@ class GitHubCopilotAdapter(BaseAdapter):
         from discovery.file_filter import is_ignored_dir
 
         candidates: list[Path] = []
-        if root.name.lower() == ".copilot":
-            db_path = root / "session-store.db"
-            if db_path.exists() and db_path.is_file() and not db_path.is_symlink():
-                candidates.append(db_path)
-            return candidates
+        db_path = root / "session-store.db"
+        if db_path.exists() and db_path.is_file() and not db_path.is_symlink():
+            candidates.append(db_path)
+            if root.name.lower() == ".copilot":
+                return candidates
 
         for current, dirs, files in os.walk(root, followlinks=False):
             current_path = Path(current)
@@ -124,21 +139,18 @@ class GitHubCopilotAdapter(BaseAdapter):
 
         text = raw_preview.decode("utf-8", errors="ignore").strip()
         if suffix == ".jsonl":
-            first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
-            try:
-                obj = json.loads(first_line)
-            except json.JSONDecodeError:
-                return DetectionResult(False, self.agent_name, 0.0, "首行不是有效 JSON")
-            if isinstance(obj, dict) and obj.get("kind") == 0 and isinstance(obj.get("v"), dict):
-                v = obj["v"]
-                if "sessionId" in v and "requests" in v and any(k in v for k in ("creationDate", "responderUsername", "initialLocation", "version")):
-                    return DetectionResult(
-                        matched=True,
-                        agent_name=self.agent_name,
-                        confidence=0.97,
-                        reason="命中 VS Code Copilot chatSessions JSONL 增量格式",
-                        file_format="copilot_jsonl",
-                    )
+            objs = self.iter_head_json_objects(path, preview, max_lines=5)
+            for obj in objs:
+                if obj.get("kind") == 0 and isinstance(obj.get("v"), dict):
+                    v = obj["v"]
+                    if "sessionId" in v and "requests" in v and any(k in v for k in ("creationDate", "responderUsername", "initialLocation", "version")):
+                        return DetectionResult(
+                            matched=True,
+                            agent_name=self.agent_name,
+                            confidence=0.97,
+                            reason="命中 VS Code Copilot chatSessions JSONL 增量格式",
+                            file_format="copilot_jsonl",
+                        )
             return DetectionResult(False, self.agent_name, 0.0, "未匹配 Copilot JSONL 结构")
 
         # .json snapshot

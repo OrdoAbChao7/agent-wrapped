@@ -79,17 +79,10 @@ class StandardHarnessAdapter(BaseAdapter):
         if path.suffix.lower() != ".jsonl":
             return DetectionResult(False, self.agent_name, 0.0, "非 JSONL 文件")
 
-        head = self.read_preview(path, preview, max_bytes=32768).decode("utf-8", errors="ignore")
+        objs = self.iter_head_json_objects(path, preview, max_lines=25)
         hits = 0
         detected_agent = self.agent_name
-        for line in head.splitlines()[:25]:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
+        for obj in objs:
             if self._is_v1_record(obj):
                 hits += 1
                 if obj.get("agent") or obj.get("source_agent"):

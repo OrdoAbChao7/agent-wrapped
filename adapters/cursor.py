@@ -31,14 +31,31 @@ class CursorAdapter(BaseAdapter):
 
     def data_dirs(self) -> list[Path]:
         home = Path.home()
+        dirs: list[Path] = []
+        for env_key in ("CURSOR_USER_DATA_DIR", "CURSOR_DATA_DIR"):
+            custom = os.environ.get(env_key, "").strip()
+            if custom:
+                cbase = Path(custom).expanduser()
+                dirs.extend([cbase / "User" / "globalStorage", cbase / "User" / "workspaceStorage"])
+                dirs.extend([cbase / "globalStorage", cbase / "workspaceStorage"])
+
+        app_names = ("Cursor", "Cursor - Insiders")
         if sys.platform.startswith("win"):
             appdata = Path(os.environ.get("APPDATA", home / "AppData/Roaming"))
-            base = appdata / "Cursor" / "User"
+            bases = [appdata / name / "User" for name in app_names]
         elif sys.platform == "darwin":
-            base = home / "Library" / "Application Support" / "Cursor" / "User"
+            sup = home / "Library" / "Application Support"
+            bases = [sup / name / "User" for name in app_names]
         else:
-            base = home / ".config" / "Cursor" / "User"
-        return [base / "globalStorage", base / "workspaceStorage"]
+            bases = []
+            xdg_cfg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+            if xdg_cfg:
+                bases.extend(Path(xdg_cfg).expanduser() / name / "User" for name in app_names)
+            bases.extend(home / ".config" / name / "User" for name in app_names)
+
+        for base in bases:
+            dirs.extend([base / "globalStorage", base / "workspaceStorage"])
+        return dirs
 
     def _iter_candidate_files(self, root: Path, excluded_norm: set[str]) -> list[Path]:
         from discovery.file_filter import is_ignored_dir

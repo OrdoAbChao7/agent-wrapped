@@ -93,23 +93,36 @@ class DiscoveryScanner:
                 return True
         return False
 
-    def _safe_walk_files(self, root: Path, limit: int = 5000) -> list[Path]:
-        result: list[Path] = []
+    def _safe_walk_files(self, root: Path, limit: int = 10000) -> list[Path]:
+        primary: list[Path] = []
+        secondary: list[Path] = []
+        primary_exts = {".jsonl", ".zst", ".vscdb", ".sqlite", ".sqlite3", ".db", ".json", ".zip"}
         if is_sensitive(root) or root.is_symlink() or is_too_broad_root(root):
-            return result
+            return primary
         try:
             for current, dirs, files in os.walk(root, followlinks=False):
                 current_path = Path(current)
                 if self._is_excluded(current_path) or is_sensitive(current_path):
                     dirs[:] = []
                     continue
-                dirs[:] = [
-                    d
-                    for d in dirs
-                    if not is_ignored_dir(d)
-                    and not (current_path / d).is_symlink()
-                    and not self._is_excluded(current_path / d)
-                ]
+                cur_name_low = current_path.name.lower()
+                kept_dirs: list[str] = []
+                for d in dirs:
+                    child = current_path / d
+                    if child.is_symlink() or self._is_excluded(child):
+                        continue
+                    # Preserve encoded project slugs under Claude Code `projects/` or Pi Agent `sessions/`
+                    d_low = d.lower()
+                    is_slug = (
+                        cur_name_low == "projects"
+                        and (d_low.startswith("-") or (len(d_low) >= 3 and d_low[0].isalpha() and d_low[1:3] == "--"))
+                    ) or (
+                        cur_name_low == "sessions" and d_low.startswith("--") and d_low.endswith("--") and len(d_low) > 4
+                    )
+                    if not is_slug and is_ignored_dir(d):
+                        continue
+                    kept_dirs.append(d)
+                dirs[:] = kept_dirs
                 for name in files:
                     candidate = current_path / name
                     if not is_safe_scan_target(candidate):
@@ -118,13 +131,17 @@ class DiscoveryScanner:
                         continue
                     if self._is_excluded(candidate):
                         continue
-                    if is_supported_file(candidate) or looks_like_agent_file(candidate):
-                        result.append(candidate)
-                        if len(result) >= limit:
-                            return result
+                    low_name = name.lower()
+                    if low_name.endswith(".jsonl.zst") or candidate.suffix.lower() in primary_exts:
+                        primary.append(candidate)
+                        if len(primary) >= limit:
+                            return primary
+                    elif len(secondary) < limit and (is_supported_file(candidate) or looks_like_agent_file(candidate)):
+                        secondary.append(candidate)
         except (OSError, PermissionError):
-            return result
-        return result
+            pass
+        remaining = max(0, limit - len(primary))
+        return primary + secondary[:remaining]
 
     def discover(self, progress: Callable[[str], None] | None = None) -> list[DiscoveredSource]:
         sources: list[DiscoveredSource] = []

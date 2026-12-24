@@ -28,7 +28,19 @@ class AntigravityAdapter(BaseAdapter):
 
     def data_dirs(self) -> list[Path]:
         home = Path.home()
-        return [home / ".gemini" / "antigravity" / "brain"]
+        dirs: list[Path] = []
+        for env_key in ("ANTIGRAVITY_DATA_DIR", "ANTIGRAVITY_HOME"):
+            custom = os.environ.get(env_key, "").strip()
+            if custom:
+                cbase = Path(custom).expanduser()
+                if cbase.name.lower() == "brain":
+                    dirs.append(cbase)
+                dirs.append(cbase / "brain")
+        gemini_home = os.environ.get("GEMINI_HOME", "").strip()
+        if gemini_home:
+            dirs.append(Path(gemini_home).expanduser() / "antigravity" / "brain")
+        dirs.append(home / ".gemini" / "antigravity" / "brain")
+        return dirs
 
     def _iter_candidate_files(self, root: Path, excluded_norm: set[str]) -> list[Path]:
         candidates: list[Path] = []
@@ -54,18 +66,9 @@ class AntigravityAdapter(BaseAdapter):
         if path.name.lower() == "transcript_full.jsonl":
             return DetectionResult(False, self.agent_name, 0.0, "跳过 transcript_full 避免重复计入")
 
-        head = self.read_preview(path, preview, max_bytes=32768).decode("utf-8", errors="ignore")
+        objs = self.iter_head_json_objects(path, preview, max_lines=25)
         hits = 0
-        for line in head.splitlines()[:25]:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(obj, dict):
-                continue
+        for obj in objs:
             if obj.get("type") in AGY_RECORD_TYPES and "step_index" in obj and "created_at" in obj:
                 hits += 1
         if hits >= 1:
@@ -170,13 +173,22 @@ class AntigravityAdapter(BaseAdapter):
         return events
 
     def parse(self, path: Path) -> AdapterResult:
-        # Derive conversation ID from <conv_id>/.system_generated/logs/transcript.jsonl
-        conv_id = path.stem
+        # Derive conversation ID from <conv_id>/.system_generated/logs/transcript.jsonl,
+        # falling back to parent directory name if user copied/moved transcript.jsonl elsewhere.
+        conv_id = ""
         parts = list(path.parts)
         for i, p in enumerate(parts):
             if p == ".system_generated" and i > 0:
                 conv_id = parts[i - 1]
                 break
+        if not conv_id:
+            if path.stem.lower() == "transcript":
+                if path.parent.name.lower() == "logs" and path.parent.parent.name:
+                    conv_id = path.parent.parent.name
+                elif path.parent.name:
+                    conv_id = path.parent.name
+            if not conv_id:
+                conv_id = path.stem
         session_id = f"antigravity:{conv_id}"
 
         created_at = ""

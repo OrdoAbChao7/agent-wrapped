@@ -46,10 +46,17 @@ class OpenCodeAdapter(BaseAdapter):
 
     def _iter_candidate_files(self, root: Path, excluded_norm: set[str]) -> list[Path]:
         candidates: list[Path] = []
-        for name in ("opencode.db",):
-            p = root / name
-            if p.exists() and p.is_file() and not p.is_symlink():
-                candidates.append(p)
+        try:
+            for item in sorted(root.iterdir()):
+                if not item.is_file() or item.is_symlink():
+                    continue
+                low = item.name.lower()
+                if low.endswith((".backup", ".bak", "-wal", "-shm")):
+                    continue
+                if low == "opencode.db" or (low.startswith("opencode") and item.suffix.lower() in {".db", ".sqlite", ".sqlite3"}):
+                    candidates.append(item)
+        except OSError:
+            pass
         return candidates
 
     @staticmethod
