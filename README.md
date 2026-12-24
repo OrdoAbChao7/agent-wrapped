@@ -60,7 +60,7 @@
 
 ### 方式 1：复制提示词给 AI Agent
 
-把下面这段话原样发给 **Claude Code / Codex CLI / Cursor / Antigravity** 等任意能执行命令的 AI Agent。无需克隆仓库，**也不要求预装 `uv` / `uvx` 或 `git`**——它会按优先级自动检测并在缺环境时逐级兜底：
+把下面这段话**直接原样发给 Claude Code / Codex CLI / Cursor / Antigravity 等任意能执行命令的 AI Agent，Agent 就会自动准备环境并运行项目**，不需要你手动执行命令。无需克隆仓库，**也不要求预装 `uv` / `uvx` 或 `git`**——它会按优先级自动检测并在缺环境时逐级兜底：
 
 ```text
 请帮我生成 Agent Wrapped 年度报告和分享卡片（全程只读，不要修改我的原始日志，不要修改卡片模板，也不要往系统全局 Python 里安装依赖）。
