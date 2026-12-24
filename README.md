@@ -38,10 +38,10 @@ Agent Wrapped 是一个**纯本地运行、严格只读、隐私优先**的多 A
 
 ### 最省事：复制这段话发给你的 AI Agent，直接拿到卡片图片
 
-无需克隆仓库、不用记任何命令。把下面整段文字复制发给 **Claude Code / Codex CLI / Cursor / Antigravity** 等任意能执行命令的 AI Agent，它会自动在你电脑上扫描本地记录并导出上方同款 16 张定稿卡片（只需本机装有 `uv` 或 Python 3.11+）：
+无需克隆仓库、不用记任何命令。把下面这句话复制发给 **Claude Code / Codex CLI / Cursor** 等任意能执行命令的 AI Agent（本机需装有 [uv](https://docs.astral.sh/uv/)），它会自动导出上方同款 16 张定稿卡片：
 
 ```text
-请帮我生成我的 Agent Wrapped 年度报告和中文分享卡片。请直接调用官方 agent-wrapped CLI 完成，全程严格只读、离线运行：不要修改任何原始 Agent 日志或数据库，不上传数据、不调用外部大模型 API，也不要自己写脚本去解析 ~/.claude、~/.codex 等目录。优先使用 uvx 零克隆运行（要求 Python 3.11+；若默认 Python 版本过低，请加 --python 3.11；若本机没有 uv，请先参考 https://docs.astral.sh/uv/ 安装 uv，或用 pip install git+https://github.com/OrdoAbChao7/agent-wrapped 后改用 agent-wrapped 命令）：先运行 uvx --from git+https://github.com/OrdoAbChao7/agent-wrapped agent-wrapped doctor 和 uvx --from git+https://github.com/OrdoAbChao7/agent-wrapped agent-wrapped discover 做环境自检与只读目录发现，再运行 uvx --from git+https://github.com/OrdoAbChao7/agent-wrapped agent-wrapped wrap --yes --out ./agent-wrapped-output --no-open 一键扫描出图（如果我另外提供了自定义日志目录、旧备份或 ChatGPT 导出文件，请追加 --path <路径>；如果我指定了统计时段，请加上 --start YYYY-MM-DD 和 --end YYYY-MM-DD）。卡片必须使用项目自带的四套定稿模板（Editorial 复古画报、Receipt 年度小票、BentoLight 瓷光 Bento、Terminal 极客终端），不要修改模板的代码、版式、字体或配色，并优先使用本机 Chromium / Edge / Playwright 走 HTML 高清渲染（仅当本机完全没有浏览器环境时才接受自动回退）。完成后请确认 ./agent-wrapped-output/cards/ 目录下已生成全部 16 张 1080×1920 PNG（agent_wrapped_{editorial,receipt,bentolight,terminal}_{overview,agents,rhythm,workbench}.png），帮我打开输出文件夹，把卡片目录、总览联系表（*_series_contact_sheet.png）和离线交互网页（agent_wrapped_interactive.html）的完整路径告诉我，并用简短中文总结我的核心数据亮点。
+请帮我生成 Agent Wrapped 年度报告和分享卡片：直接运行 uvx --from git+https://github.com/OrdoAbChao7/agent-wrapped agent-wrapped wrap --yes（全程只读，不要修改我的原始日志，也不要修改卡片模板）。完成后帮我打开 ./agent-wrapped-output/cards/ 文件夹，告诉我 16 张卡片和总览图的位置。
 ```
 
 ---
