@@ -248,13 +248,13 @@ agent-wrapped-output/
 ├── agent_wrapped_report.json             # 完整结构化统计指标 + 会话列表（便于二次分析）
 ├── agent_wrapped_sessions.csv            # UTF-8 BOM 表格（Excel 打开中文不乱码）
 └── cards/
-    ├── agent_wrapped_interactive.html    # 离线交互式全览网页（浏览器打开即可翻看全部 16 页）
-    ├── agent_wrapped_series_contact_sheet.png   # 4 套风格 × 4 页总览联系表
-    ├── agent_wrapped_editorial_{overview,agents,rhythm,workbench}.png   # 瑞士印艺典藏
-    ├── agent_wrapped_receipt_{overview,agents,rhythm,workbench}.png     # 复古热敏票据
-    ├── agent_wrapped_bentolight_{overview,agents,rhythm,workbench}.png  # 极简瓷光工作台
-    ├── agent_wrapped_terminal_{overview,agents,rhythm,workbench}.png    # 极客终端命令行
-    └── agent_wrapped_{editorial,receipt,bentolight,terminal}_strip.png  # 每套四联横向长图
+    ├── agent_wrapped_share_interactive.html    # 离线交互式全览网页（浏览器打开即可翻看全部 16 页）
+    ├── agent_wrapped_share_series_contact_sheet.png   # 4 套风格 × 4 页总览联系表
+    ├── agent_wrapped_share_editorial_{overview,agents,rhythm,workbench}.png   # Editorial · 复古画报
+    ├── agent_wrapped_share_receipt_{overview,agents,rhythm,workbench}.png     # Receipt · 年度小票
+    ├── agent_wrapped_share_bentolight_{overview,agents,rhythm,workbench}.png  # BentoLight · 瓷光 Bento
+    ├── agent_wrapped_share_terminal_{overview,agents,rhythm,workbench}.png    # Terminal · 极客终端
+    └── agent_wrapped_share_{editorial,receipt,bentolight,terminal}_strip.png  # 每套四联横向长图
 ```
 
 每套风格均按 **起（年度总览）→ 承（Agent 军团与模型分布）→ 转（24 小时节律与热力图）→ 合（工作台、工具链与年度人格）** 四幕叙事编排。
